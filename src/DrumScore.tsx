@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, Modifier } from 'vexflow';
+import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot } from 'vexflow';
 import type { MidiPattern } from './midi';
 import { quantizeScore } from './notationEngine';
 
@@ -7,7 +7,7 @@ const keys: Record<number,string> = {
 35:'f/4',36:'f/4',37:'c/5/x',38:'c/5',39:'c/5/x',40:'c/5',
 41:'a/4',43:'b/4',45:'b/4',47:'d/5',48:'e/5',50:'f/5',
 42:'g/5/x',44:'d/4/x',46:'g/5/x',49:'a/5/x',51:'f/5/x',
-52:'c/6/cx',53:'f/5/d',55:'c/6/x',57:'b/5/x',59:'f/5/x'
+52:'c/6/x',53:'f/5/d',55:'c/6/x',57:'b/5/x',59:'f/5/x'
 };
 
 export default function DrumScore({pattern}:{pattern:MidiPattern}){
@@ -29,10 +29,11 @@ export default function DrumScore({pattern}:{pattern:MidiPattern}){
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
     stave.setContext(context).draw();
     const beams:Beam[]=[],tuplets:Tuplet[]=[];
+    const marks:{note:StaveNote;open:boolean;chinaIndex:number}[]=[];
     const notes=groups.flatMap(group=>{
      const ns=group.events.map(e=>{
       const n=new StaveNote({keys:e.pitches.length?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))]:['b/4'],duration:e.duration+(e.pitches.length?'':'r'),clef:'percussion',stem_direction:1});
-      if(e.pitches.includes(46)) n.addModifier(new Articulation('ao').setFont({ size: 24 }).setPosition(Modifier.Position.ABOVE),0);
+      if(e.pitches.includes(46)||e.pitches.includes(52)) marks.push({note:n,open:e.pitches.includes(46),chinaIndex:e.pitches.includes(52)?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))].indexOf('c/6/x'):-1});
       if(e.pitches.includes(52)) n.setStemLength(26);
       for(let i=0;i<e.dots;i++)Dot.buildAndAttach([n],{all:true});
       return n;
@@ -48,6 +49,12 @@ export default function DrumScore({pattern}:{pattern:MidiPattern}){
     voice.draw(context,stave);
     beams.forEach(beam=>beam.setContext(context).draw());
     tuplets.forEach(t=>t.setContext(context).draw());
+    const svg=el.querySelector('svg');
+    const circle=(cx:number,cy:number,r:number)=>{if(!svg)return;const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',String(cx));c.setAttribute('cy',String(cy));c.setAttribute('r',String(r));c.setAttribute('fill','none');c.setAttribute('stroke','#202020');c.setAttribute('stroke-width','1');svg.appendChild(c);};
+    for(const m of marks){
+     if(m.open) circle(m.note.getStemX(),m.note.getStemExtents().topY-9,2.8);
+     if(m.chinaIndex>=0) circle(m.note.getAbsoluteX()+5,m.note.getYs()[m.chinaIndex],6.5);
+    }
    });
   }catch(e){el.replaceChildren();setError(e instanceof Error?e.message:String(e));}
   return ()=>{el.replaceChildren();};
