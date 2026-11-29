@@ -19,9 +19,10 @@ export class SamplePlayer {
     osc.onended=()=>{this.clicks.delete(osc);osc.disconnect();gain.disconnect();};osc.start(at);osc.stop(at+0.05);
   }
   stopClicks(){for(const osc of this.clicks){try{osc.stop();}catch{}}this.clicks.clear();}
-  async prepare(pitches:number[]) {
+  async resume(){const ctx=this.ctx ?? (this.ctx=new AudioContext());await ctx.resume();}
+  async prepare(pitches:number[],resume=true) {
     const ctx=this.ctx ?? (this.ctx=new AudioContext());
-    await ctx.resume();
+    if(resume)await ctx.resume();
     const names=[...new Set(pitches.map(p=>SAMPLE_MAP[p]).filter(Boolean))];
     await Promise.all(names.filter(n=>!this.buffers.has(n)).map(async n=>{
       const response=await fetch('./samples/'+n+'.wav');
