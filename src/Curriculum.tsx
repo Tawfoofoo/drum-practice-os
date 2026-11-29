@@ -95,6 +95,14 @@ type Lesson = { id: string; title: string; description: string; patternIds: stri
 type Course = { id: string; title: string; lessons: Lesson[] };
 const COURSE_KEY = 'drum.curriculum.v2';
 const MIDI_KEY = 'drum.midi.v2';
+function normalizePattern(pattern:MidiPattern):MidiPattern {
+  const barTicks=pattern.ppq*pattern.numerator*4/pattern.denominator;
+  if(!pattern.notes.length||!Number.isFinite(barTicks)||barTicks<=0)return pattern;
+  const first=pattern.notes.reduce((min,n)=>Math.min(min,n.tick),Infinity);
+  const offset=Math.floor(first/barTicks)*barTicks;
+  if(offset<=0||!Number.isFinite(offset))return pattern;
+  return {...pattern,notes:pattern.notes.map(n=>({...n,tick:n.tick-offset}))};
+}
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
 function stored<T>(key: string, fallback: T): T {
@@ -103,7 +111,7 @@ function stored<T>(key: string, fallback: T): T {
 }
 
 export default function Curriculum() {
-  const [patterns, setPatterns] = useState<MidiPattern[]>(() => stored(MIDI_KEY, []));
+  const [patterns, setPatterns] = useState<MidiPattern[]>(() => stored<MidiPattern[]>(MIDI_KEY, []).map(normalizePattern));
   const [courses, setCourses] = useState<Course[]>(() => stored(COURSE_KEY, []));
   const [selectedId, setSelectedId] = useState<string>('');
   const [message, setMessage] = useState('');
@@ -117,7 +125,7 @@ export default function Curriculum() {
     if (!file) return;
     try {
       if (file.size > 5_000_000) throw new Error('ไฟล์ MIDI ต้องไม่เกิน 5 MB');
-      const pattern = parseMidi(await file.arrayBuffer(), file.name);
+      const pattern = normalizePattern(parseMidi(await file.arrayBuffer(), file.name));
       setPatterns(old => [...old, pattern]);
       setSelectedId(pattern.id);
       setMessage(`นำเข้า ${pattern.name} สำเร็จ (${pattern.notes.length} notes)`);
