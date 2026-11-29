@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot } from 'vexflow';
+import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, Modifier } from 'vexflow';
 import type { MidiPattern } from './midi';
 import { quantizeScore } from './notationEngine';
 
@@ -32,6 +32,7 @@ export default function DrumScore({pattern}:{pattern:MidiPattern}){
     const notes=groups.flatMap(group=>{
      const ns=group.events.map(e=>{
       const n=new StaveNote({keys:e.pitches.length?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))]:['b/4'],duration:e.duration+(e.pitches.length?'':'r'),clef:'percussion',stem_direction:1});
+      if(e.pitches.includes(46)) n.addModifier(new Articulation('a@a').setPosition(Modifier.Position.ABOVE),0);
       for(let i=0;i<e.dots;i++)Dot.buildAndAttach([n],{all:true});
       return n;
      });
