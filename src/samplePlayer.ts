@@ -1,7 +1,7 @@
 export const SAMPLE_MAP: Readonly<Record<number,string>> = {
   35:'kick',36:'kick',37:'snare_crossstick',38:'snare',39:'hand_clap',40:'snare_rimshot',
   41:'floor_tom_2',42:'hihat_closed',43:'floor_tom_1',44:'hihat_pedal',45:'floor_tom_1',
-  46:'hihat_open',47:'tom_2',48:'tom_2',49:'crash_1',50:'tom_1',51:'ride_bow',
+  46:'hihat_open',47:'tom_2',48:'tom_1',49:'crash_1',50:'high_tom_1',51:'ride_bow',
   52:'china',53:'ride_bell',55:'splash',57:'crash_2',59:'ride_bow'
 };
 export class SamplePlayer {
