@@ -1,6 +1,64 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseMidi, drumName, type MidiPattern } from './midi';
 
+import { SamplePlayer, SAMPLE_MAP } from './samplePlayer';
+
+function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
+  const [bpm,setBpm]=useState(100);
+  const [loop,setLoop]=useState(true);
+  const [playing,setPlaying]=useState(false);
+  const [error,setError]=useState('');
+  const player=useRef<SamplePlayer|null>(null);
+  const timer=useRef<number|undefined>(undefined);
+  const generation=useRef(0);
+  function stop(){
+    generation.current++;
+    window.clearInterval(timer.current);
+    player.current?.stop();
+    setPlaying(false);
+  }
+  useEffect(()=>()=>{generation.current++;window.clearInterval(timer.current);void player.current?.dispose();player.current=null;},[]);
+  async function play(){
+    stop();setError('');
+    const token=generation.current;
+    const p=player.current ?? (player.current=new SamplePlayer());
+    try{
+      const missing=[...new Set(pattern.notes.map(n=>n.pitch).filter(n=>!SAMPLE_MAP[n]))];
+      if(missing.length)throw new Error('Unsupported MIDI notes: '+missing.join(', '));
+      setPlaying(true);
+      await p.prepare(pattern.notes.map(n=>n.pitch));
+      if(token!==generation.current)return;
+      const notes=[...pattern.notes].sort((a,b)=>a.tick-b.tick);
+      const barTicks=Math.max(1,pattern.ppq*pattern.numerator*4/pattern.denominator);
+      const last=notes.reduce((m,n)=>Math.max(m,n.tick+Math.max(1,n.duration)),0);
+      const unit=60/bpm/pattern.ppq;
+      const length=Math.max(1,Math.ceil(last/barTicks))*barTicks*unit;
+      let start=p.currentTime+0.1,index=0;
+      const schedule=()=>{
+        const horizon=p.currentTime+0.12;
+        while(start<=horizon){
+          while(index<notes.length && start+notes[index].tick*unit<=horizon){
+            const n=notes[index++];p.hit(n.pitch,n.velocity,start+n.tick*unit);
+          }
+          if(index<notes.length)break;
+          if(!loop){if(p.currentTime>=start+length){window.clearInterval(timer.current);setPlaying(false);}break;}
+          if(start+length>horizon)break;
+          start+=length;index=0;
+        }
+      };
+      timer.current=window.setInterval(schedule,25);schedule();
+    }catch(e){if(token===generation.current){stop();setError(e instanceof Error?e.message:String(e));}}
+  }
+  return <div className="panel">
+    <h3>Acoustic Exercise Player</h3>
+    <label>BPM <input type="number" min={40} max={300} value={bpm} disabled={playing} onChange={e=>setBpm(Math.max(40,Math.min(300,Number(e.target.value)||100)))} /></label>
+    <label><input type="checkbox" checked={loop} disabled={playing} onChange={e=>setLoop(e.target.checked)} /> Loop</label>
+    <button className="primary" disabled={playing} onClick={()=>void play()}>Play</button>
+    <button className="secondary" onClick={stop}>Stop</button>
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 type Lesson = { id: string; title: string; description: string; patternIds: string[] };
 type Course = { id: string; title: string; lessons: Lesson[] };
 const COURSE_KEY = 'drum.curriculum.v2';
@@ -185,6 +243,7 @@ export default function Curriculum() {
       </label>}
       {selected && <>
         <p><strong>{selected.name}</strong> · {selected.bpm} BPM · {selected.numerator}/{selected.denominator} · {selected.notes.length} notes</p>
+        <ExercisePlayer key={selected.id} pattern={selected} />
         <Score pattern={selected} />
         <p className="hint">Score Preview: แสดง 16 ห้องแรกสูงสุด และจัดกลุ่มเขบ็ตหนึ่งชั้นแบบพื้นฐาน</p>
         <button className="secondary" onClick={() => {
