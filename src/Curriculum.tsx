@@ -5,7 +5,9 @@ import DrumScore from './DrumScore';
 import { SamplePlayer, SAMPLE_MAP } from './samplePlayer';
 
 function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
-  const [bpm,setBpm]=useState(100);
+  const [bpm,setBpm]=useState('100');
+  const validBpm=()=>Math.max(40,Math.min(300,Math.round(Number(bpm)||100)));
+  const commitBpm=()=>setBpm(String(validBpm()));
   const [loop,setLoop]=useState(true);
   const [playing,setPlaying]=useState(false);
   const [error,setError]=useState('');
@@ -32,7 +34,8 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
       const notes=[...pattern.notes].sort((a,b)=>a.tick-b.tick);
       const barTicks=Math.max(1,pattern.ppq*pattern.numerator*4/pattern.denominator);
       const last=notes.reduce((m,n)=>Math.max(m,n.tick+Math.max(1,n.duration)),0);
-      const unit=60/bpm/pattern.ppq;
+      const tempo=validBpm();setBpm(String(tempo));
+      const unit=60/tempo/pattern.ppq;
       const length=Math.max(1,Math.ceil(last/barTicks))*barTicks*unit;
       let start=p.currentTime+0.1,index=0;
       const schedule=()=>{
@@ -52,7 +55,11 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
   }
   return <div className="panel">
     <h3>Acoustic Exercise Player</h3>
-    <label>BPM <input type="number" min={40} max={300} value={bpm} disabled={playing} onChange={e=>setBpm(Math.max(40,Math.min(300,Number(e.target.value)||100)))} /></label>
+    <label>BPM <div style={{display:'flex',alignItems:'center',gap:8}}>
+      <button type="button" className="secondary" disabled={playing} onClick={()=>setBpm(String(Math.max(40,validBpm()-5)))}>−5</button>
+      <input aria-label="Tempo BPM" type="text" inputMode="numeric" value={bpm} disabled={playing} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}} onBlur={commitBpm} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}} style={{width:90,textAlign:'center'}} />
+      <button type="button" className="secondary" disabled={playing} onClick={()=>setBpm(String(Math.min(300,validBpm()+5)))}>+5</button>
+    </div></label>
     <label><input type="checkbox" checked={loop} disabled={playing} onChange={e=>setLoop(e.target.checked)} /> Loop</label>
     <button className="primary" disabled={playing} onClick={()=>void play()}>Play</button>
     <button className="secondary" onClick={stop}>Stop</button>
