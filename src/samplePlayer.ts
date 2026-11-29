@@ -9,6 +9,16 @@ export class SamplePlayer {
   private buffers = new Map<string,AudioBuffer>();
   private active = new Set<AudioBufferSourceNode>();
   private hats = new Set<AudioBufferSourceNode>();
+  private clicks = new Set<OscillatorNode>();
+  click(when:number,accent:boolean){
+    const ctx=this.ctx;if(!ctx)return;
+    const at=Math.max(ctx.currentTime,when),osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.frequency.value=accent?1500:1000;
+    gain.gain.setValueAtTime(0.0001,at);gain.gain.exponentialRampToValueAtTime(0.18,at+0.003);gain.gain.exponentialRampToValueAtTime(0.0001,at+0.045);
+    osc.connect(gain);gain.connect(ctx.destination);this.clicks.add(osc);
+    osc.onended=()=>{this.clicks.delete(osc);osc.disconnect();gain.disconnect();};osc.start(at);osc.stop(at+0.05);
+  }
+  stopClicks(){for(const osc of this.clicks){try{osc.stop();}catch{}}this.clicks.clear();}
   async prepare(pitches:number[]) {
     const ctx=this.ctx ?? (this.ctx=new AudioContext());
     await ctx.resume();
@@ -38,6 +48,7 @@ export class SamplePlayer {
     source.start(at);
   }
   stop(){
+    this.stopClicks();
     for(const source of this.active){try{source.stop();}catch{}}
     this.active.clear();this.hats.clear();
   }
