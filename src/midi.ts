@@ -216,6 +216,6 @@ export const drumName = (p: number) =>
     43: 'Floor Tom',
     45: 'Low Tom',
     47: 'Mid Tom',
-    48: 'High Tom',
-    50: 'High Tom'
+    48: 'High Tom 2',
+    50: 'High Tom 1'
   } as Record<number, string>)[p] ?? `MIDI ${p}`;
