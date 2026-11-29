@@ -12,6 +12,8 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
   const [metronome,setMetronome]=useState(false);
   const metro=useRef(false);
   const [playing,setPlaying]=useState(false);
+  const [loading,setLoading]=useState(false);
+  const preload=useRef<Promise<void>|null>(null);
   const [error,setError]=useState('');
   const player=useRef<SamplePlayer|null>(null);
   const timer=useRef<number|undefined>(undefined);
@@ -23,6 +25,14 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
     setPlaying(false);
   }
   useEffect(()=>()=>{generation.current++;window.clearInterval(timer.current);void player.current?.dispose();player.current=null;},[]);
+  useEffect(()=>{
+    const p=player.current ?? (player.current=new SamplePlayer());
+    setLoading(true);
+    const task=p.prepare(pattern.notes.map(n=>n.pitch),false);
+    preload.current=task;
+    void task.then(()=>{if(preload.current===task)setLoading(false);},()=>{if(preload.current===task){preload.current=null;setLoading(false);}});
+    return ()=>{preload.current=null;};
+  },[pattern]);
   async function play(){
     stop();setError('');
     const token=generation.current;
@@ -31,11 +41,13 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
       const missing=[...new Set(pattern.notes.map(n=>n.pitch).filter(n=>!SAMPLE_MAP[n]))];
       if(missing.length)throw new Error('Unsupported MIDI notes: '+missing.join(', '));
       setPlaying(true);
-      await p.prepare(pattern.notes.map(n=>n.pitch));
+      await p.resume();
+      if(preload.current)await preload.current;
+      else await p.prepare(pattern.notes.map(n=>n.pitch));
       if(token!==generation.current)return;
       const notes=[...pattern.notes].sort((a,b)=>a.tick-b.tick);
       const barTicks=Math.max(1,pattern.ppq*pattern.numerator*4/pattern.denominator);
-      const last=notes.reduce((m,n)=>Math.max(m,n.tick+Math.max(1,n.duration)),0);
+      const last=notes.reduce((m,n)=>Math.max(m,n.tick+1),0);
       const tempo=validBpm();setBpm(String(tempo));
       const unit=60/tempo/pattern.ppq;
       const length=Math.max(1,Math.ceil(last/barTicks))*barTicks*unit;
@@ -43,7 +55,7 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
       const beats=pattern.numerator/(compound?3:1);
       const clickInterval=barTicks*unit/beats;
       const clickCount=Math.round(length/clickInterval);
-      let start=p.currentTime+0.1,index=0,clickIndex=0;
+      let start=p.currentTime+0.05,index=0,clickIndex=0;
       const schedule=()=>{
         const horizon=p.currentTime+0.12;
         while(start<=horizon){
@@ -73,7 +85,7 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
     </div></label>
     <label><input type="checkbox" checked={loop} disabled={playing} onChange={e=>setLoop(e.target.checked)} /> Loop</label>
     <button type="button" className={metronome?'primary':'secondary'} aria-pressed={metronome} onClick={()=>{const next=!metro.current;metro.current=next;setMetronome(next);if(!next)player.current?.stopClicks();}}>Metronome {metronome?'ON':'OFF'}</button>
-    <button className="primary" disabled={playing} onClick={()=>void play()}>Play</button>
+    <button className="primary" disabled={playing||loading} onClick={()=>void play()}>{loading?'Loading sounds…':'Play'}</button>
     <button className="secondary" onClick={stop}>Stop</button>
     {error && <p role="alert">{error}</p>}
   </div>;
