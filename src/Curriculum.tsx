@@ -9,6 +9,8 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
   const validBpm=()=>Math.max(40,Math.min(300,Math.round(Number(bpm)||100)));
   const commitBpm=()=>setBpm(String(validBpm()));
   const [loop,setLoop]=useState(true);
+  const [metronome,setMetronome]=useState(false);
+  const metro=useRef(false);
   const [playing,setPlaying]=useState(false);
   const [error,setError]=useState('');
   const player=useRef<SamplePlayer|null>(null);
@@ -37,17 +39,26 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
       const tempo=validBpm();setBpm(String(tempo));
       const unit=60/tempo/pattern.ppq;
       const length=Math.max(1,Math.ceil(last/barTicks))*barTicks*unit;
-      let start=p.currentTime+0.1,index=0;
+      const compound=pattern.denominator===8&&pattern.numerator>3&&pattern.numerator%3===0;
+      const beats=pattern.numerator/(compound?3:1);
+      const clickInterval=barTicks*unit/beats;
+      const clickCount=Math.round(length/clickInterval);
+      let start=p.currentTime+0.1,index=0,clickIndex=0;
       const schedule=()=>{
         const horizon=p.currentTime+0.12;
         while(start<=horizon){
+          while(clickIndex<clickCount && start+clickIndex*clickInterval<=horizon){
+            const at=start+clickIndex*clickInterval;
+            if(metro.current && at>=p.currentTime-0.02)p.click(at,clickIndex%beats===0);
+            clickIndex++;
+          }
           while(index<notes.length && start+notes[index].tick*unit<=horizon){
             const n=notes[index++];p.hit(n.pitch,n.velocity,start+n.tick*unit);
           }
-          if(index<notes.length)break;
+          if(index<notes.length||clickIndex<clickCount)break;
           if(!loop){if(p.currentTime>=start+length){window.clearInterval(timer.current);setPlaying(false);}break;}
           if(start+length>horizon)break;
-          start+=length;index=0;
+          start+=length;index=0;clickIndex=0;
         }
       };
       timer.current=window.setInterval(schedule,25);schedule();
@@ -61,6 +72,7 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
       <button type="button" className="secondary" disabled={playing} onClick={()=>setBpm(String(Math.min(300,validBpm()+5)))}>+5</button>
     </div></label>
     <label><input type="checkbox" checked={loop} disabled={playing} onChange={e=>setLoop(e.target.checked)} /> Loop</label>
+    <button type="button" className={metronome?'primary':'secondary'} aria-pressed={metronome} onClick={()=>{const next=!metro.current;metro.current=next;setMetronome(next);if(!next)player.current?.stopClicks();}}>Metronome {metronome?'ON':'OFF'}</button>
     <button className="primary" disabled={playing} onClick={()=>void play()}>Play</button>
     <button className="secondary" onClick={stop}>Stop</button>
     {error && <p role="alert">{error}</p>}
