@@ -5,9 +5,9 @@ import { quantizeScore } from './notationEngine';
 
 const keys: Record<number,string> = {
 35:'f/4',36:'f/4',37:'c/5/x',38:'c/5',39:'c/5/x',40:'c/5',
-41:'g/4',43:'a/4',45:'b/4',47:'d/5',48:'e/5',50:'e/5',
+41:'a/4',43:'a/4',45:'b/4',47:'d/5',48:'e/5',50:'e/5',
 42:'g/5/x',44:'d/4/x',46:'g/5/x',49:'a/5/x',51:'f/5/x',
-52:'b/5/x',53:'f/5/d',55:'a/5/d',57:'b/5/x',59:'f/5/x'
+52:'b/5/x',53:'f/5/d',55:'a/5/d',57:'c/6/x',59:'f/5/x'
 };
 
 export default function DrumScore({pattern}:{pattern:MidiPattern}){
@@ -36,7 +36,8 @@ export default function DrumScore({pattern}:{pattern:MidiPattern}){
       return n;
      });
      const short=ns.filter(n=>n.getDuration()!=='q'&&n.getDuration()!=='h'&&n.getDuration()!=='w');
-     if(short.length===ns.length&&ns.length>1&&!ns[0].isRest()&&!ns[ns.length-1].isRest())beams.push(new Beam(ns));
+     const beamable=ns.slice(ns.findIndex(n=>!n.isRest()));
+     if(short.length===ns.length&&beamable.length>1&&!beamable[0].isRest()&&!beamable[beamable.length-1].isRest())beams.push(new Beam(beamable));
      if(group.tuplet)tuplets.push(new Tuplet(ns,{num_notes:group.tuplet,notes_occupied:group.tuplet*2/3,bracketed:short.length!==ns.length||ns[0].isRest()||ns[ns.length-1].isRest(),ratioed:false}));
      return ns;
     });
