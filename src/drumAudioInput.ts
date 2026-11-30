@@ -2,6 +2,7 @@ export class DrumAudioInput {
  private ctx:AudioContext|null=null;
  private stream:MediaStream|null=null;
  private node:AudioWorkletNode|null=null;
+ private analyser:AnalyserNode|null=null;
  private generation=0;
  private recorder:MediaRecorder|null=null;
  startRecording(){
@@ -26,7 +27,9 @@ export class DrumAudioInput {
    node.port.postMessage({type:'threshold',value:threshold});
    node.port.postMessage({type:'cooldown',value:cooldown/1000});
    const mute=ctx.createGain();mute.gain.value=0;
-   ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(ctx.destination);
+   const source=ctx.createMediaStreamSource(stream);
+   const analyser=ctx.createAnalyser();analyser.fftSize=256;this.analyser=analyser;source.connect(analyser);
+   source.connect(node).connect(mute).connect(ctx.destination);
   }catch(e){if(token===this.generation)await this.stop();throw e;}
  }
  scheduleClicks(count=12,bpm=80,beats=4){
@@ -39,8 +42,9 @@ export class DrumAudioInput {
    return at*1000;
   });
  }
+ readNoiseLevel(){const a=this.analyser;if(!a)return 0;const data=new Float32Array(a.fftSize);a.getFloatTimeDomainData(data);return Math.sqrt(data.reduce((s,v)=>s+v*v,0)/data.length);}
  get currentTime(){return (this.ctx?.currentTime??0)*1000;}
  setThreshold(value:number){this.node?.port.postMessage({type:'threshold',value});}
  setCooldown(ms:number){this.node?.port.postMessage({type:'cooldown',value:ms/1000});}
- async stop(){this.stopRecording();this.generation++;this.node?.disconnect();this.node=null;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;const ctx=this.ctx;this.ctx=null;if(ctx&&ctx.state!=='closed')await ctx.close();}
+ async stop(){this.stopRecording();this.generation++;this.node?.disconnect();this.node=null;this.analyser?.disconnect();this.analyser=null;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;const ctx=this.ctx;this.ctx=null;if(ctx&&ctx.state!=='closed')await ctx.close();}
 }
