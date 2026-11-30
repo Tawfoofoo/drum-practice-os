@@ -3,6 +3,14 @@ export class DrumAudioInput {
  private stream:MediaStream|null=null;
  private node:AudioWorkletNode|null=null;
  private generation=0;
+ private recorder:MediaRecorder|null=null;
+ startRecording(){
+  if(!this.stream||this.recorder)throw new Error('Start Input first or stop current recording');
+  const recorder=new MediaRecorder(this.stream);this.recorder=recorder;
+  const chunks:Blob[]=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  return new Promise<Blob>((resolve,reject)=>{recorder.onstop=()=>{this.recorder=null;resolve(new Blob(chunks,{type:recorder.mimeType}));};recorder.onerror=()=>{this.recorder=null;reject(new Error('Recording failed'));};recorder.start();});
+ }
+ stopRecording(){if(this.recorder?.state==='recording')this.recorder.stop();}
  async start(deviceId:string,onHit:(time:number,level:number)=>void,threshold=0.025,cooldown=25){
   await this.stop();const token=++this.generation;
   const ctx=new AudioContext();this.ctx=ctx;
@@ -34,5 +42,5 @@ export class DrumAudioInput {
  get currentTime(){return (this.ctx?.currentTime??0)*1000;}
  setThreshold(value:number){this.node?.port.postMessage({type:'threshold',value});}
  setCooldown(ms:number){this.node?.port.postMessage({type:'cooldown',value:ms/1000});}
- async stop(){this.generation++;this.node?.disconnect();this.node=null;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;const ctx=this.ctx;this.ctx=null;if(ctx&&ctx.state!=='closed')await ctx.close();}
+ async stop(){this.stopRecording();this.generation++;this.node?.disconnect();this.node=null;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;const ctx=this.ctx;this.ctx=null;if(ctx&&ctx.state!=='closed')await ctx.close();}
 }
