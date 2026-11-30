@@ -1,45 +1,35 @@
-// V5 experimental: local transient rise, without a fixed peak-relative rearm gate.
+// V6 experimental: 5 ms RMS peaks, local prominence and bounded lookahead.
+// Peak timestamps refer to the frame center, not the later notification time.
 class DrumOnsetProcessor extends AudioWorkletProcessor {
  constructor(){
   super();
-  this.fast=0;this.slow=0;this.floor=0;this.last=-Infinity;
-  this.threshold=0.025;this.cooldown=0.025;
-  this.previous=0;this.valley=0;this.armed=true;
+  this.threshold=0.025;this.cooldown=0.025;this.last=-Infinity;
+  this.size=Math.max(1,Math.round(sampleRate*0.005));
+  this.sum=0;this.count=0;this.frames=[];
   this.port.onmessage=e=>{
    if(e.data.type==='threshold')this.threshold=Math.max(0.001,Number(e.data.value)||0.025);
    if(e.data.type==='cooldown')this.cooldown=Math.max(0.012,Math.min(0.08,Number(e.data.value)||0.025));
   };
-  this.a=1-Math.exp(-1/(sampleRate*0.001));
-  this.b=1-Math.exp(-1/(sampleRate*0.008));
-  this.noise=1-Math.exp(-1/(sampleRate*0.35));
  }
  process(inputs){
   const channels=inputs[0];if(!channels||!channels.length)return true;
   for(let i=0;i<channels[0].length;i++){
-   let v=0;for(const c of channels)v=Math.max(v,Math.abs(c[i]||0));
-   this.fast+=(v*v-this.fast)*this.a;
-   const level=Math.sqrt(this.fast),baseline=Math.sqrt(this.slow);
-   this.slow+=(this.fast-this.slow)*this.b;
-   const t=(currentFrame+i)/sampleRate,elapsed=t-this.last;
-   const gate=Math.max(this.threshold*0.65,this.floor*3.5);
-   if(elapsed>0.12 && level<gate)this.floor+=(level-this.floor)*this.noise;
-   // Track local valleys even when the previous hit has a long decay.
-   if(!this.armed && elapsed>=this.cooldown && level<=baseline*1.05){
-    this.armed=true;this.valley=level;
+   let v=0;for(const c of channels)v+=c[i]||0;v/=channels.length;
+   this.sum+=v*v;this.count++;
+   if(this.count<this.size)continue;
+   const level=Math.sqrt(this.sum/this.count);
+   const time=(currentFrame+i-(this.count-1)/2)/sampleRate;
+   this.sum=0;this.count=0;
+   this.frames.push({level,time});
+   if(this.frames.length<14)continue;
+   const f=this.frames,p=f[8],v0=p.level;
+   const left=Math.min(...f.slice(0,8).map(x=>x.level));
+   const right=Math.min(...f.slice(9,14).map(x=>x.level));
+   const peak=f.slice(5,14).every((x,j)=>j===3||x.level<=v0);
+   if(peak&&v0>=this.threshold&&v0-Math.max(left,right)>=this.threshold*0.6&&p.time-this.last>=Math.max(0.04,this.cooldown)){
+    this.last=p.time;this.port.postMessage({type:'hit',time:p.time,level:v0});
    }
-   if(this.armed){
-    this.valley=Math.min(this.valley,level);
-    // Allow the reference valley to recover slowly in sustained background sound.
-    this.valley+=(level-this.valley)*this.noise;
-    const rise=Math.max(gate*0.18,this.valley*0.22);
-    if(elapsed>=this.cooldown && level>=gate && level>this.previous &&
-       level-baseline>=gate*0.12 && level>=baseline*1.12 &&
-       level-this.valley>=rise){
-     this.last=t;this.armed=false;
-     this.port.postMessage({type:'hit',time:t,level});
-    }
-   }
-   this.previous=level;
+   this.frames.shift();
   }
   return true;
  }
