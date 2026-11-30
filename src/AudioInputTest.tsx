@@ -15,7 +15,7 @@ function classify(features:number[],profiles:Profiles){
  if(ranked.length!==5||ranked[0].distance>0.25||ranked[1].distance-ranked[0].distance<0.035)return 'Unknown';
  return ranked[0].group;
 }
-export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
+export default function AudioInputTest({pattern,setupOnly=false}:{pattern:MidiPattern;setupOnly?:boolean}){
  const input=useRef<DrumAudioInput|null>(null);
  const active=useRef(0);
  const [individualHit,setIndividualHit]=useState<{time:number;features:number[]}|null>(null);
@@ -159,28 +159,29 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  <button className="primary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||calibrating||practicing||recording} onClick={autoSensitivity}>{sensing?'Measuring…':'Auto Sensitivity'}</button>
  {sensing&&<button className="secondary" onClick={()=>{cancelSensitivity();setSensitivityReport('Cancelled. Previous threshold kept.');}}>Cancel</button>}
  <p role="status">{sensitivityReport}</p>
- <DrumKitSetup disabled={state!=='idle'}/>
- <IndividualDrumLearning device={device} running={state==='running'} busy={sensing||calibrating||practicing||recording||!!trainingGroup} hit={individualHit} onTraining={setIndividualTraining}/>
- <details><summary>Legacy five-group recognition lab (experimental, not linked to kit profiles)</summary>
+ {setupOnly&&<DrumKitSetup disabled={state!=='idle'}/>}
+ {setupOnly&&<IndividualDrumLearning device={device} running={state==='running'} busy={sensing||calibrating||practicing||recording||!!trainingGroup} hit={individualHit} onTraining={setIndividualTraining}/>}
+ {setupOnly&&<details><summary>Legacy five-group recognition lab (experimental, not linked to kit profiles)</summary>
  <h4>Drum Recognition Lab (Experimental)</h4>
  <p className="hint">Train each group with 8 isolated hits, about one second apart. Use headphones. Train on your own kit; no audio is uploaded. Recognition is not used in timing scores.</p>
  {drumGroups.map(group=><button key={group} className="secondary" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing||recording||state!=='running'} onClick={()=>{training.current={group,samples:[]};setTrainingCount(0);setTrainingGroup(group);setRecognized('—');}}>Train {group} ({profileCounts[group]||0}/8)</button>)}
  {trainingGroup&&<p role="status">Play {trainingGroup}: {trainingCount}/8 <button className="secondary" onClick={()=>{training.current=null;setTrainingGroup(null);}}>Cancel training</button></p>}
  <p role="status">Last recognized group: <strong>{recognized}</strong></p>
  <button className="secondary" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{profiles.current={};setProfileCounts({});setRecognized('—');try{localStorage.removeItem('drum.recognition.'+device);}catch{}}}>Clear recognition profiles</button>
- </details>
+ </details>}
  <h4>Latency Calibration (Experimental)</h4>
  <p className="hint">Use headphones. Listen to 4 count-in clicks, then strike once per click for 8 beats at 80 BPM. Stop playback first.</p>
  <button className="primary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||calibrating||practicing} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
  <label>Combined timing offset (ms)<input type="text" inputMode="text" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} value={offset} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^-?\d{0,3}$/.test(e.target.value))setOffset(e.target.value);}} onBlur={()=>saveOffset(Math.max(-250,Math.min(250,Number(offset)||0)))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
  <p role="status">{report}</p>
- <h4>Reference Recording</h4><p className="hint">Optional local microphone recording, maximum 30 seconds. Start recording before practice; stop after playing. Audio is not uploaded automatically.</p><button className="secondary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||recording} onClick={()=>void record()}>Record reference</button><button className="secondary" disabled={!recording} onClick={()=>input.current?.stopRecording()}>Stop recording</button>{audio&&<button className="secondary" onClick={downloadAudio}>Save reference audio</button>}
+ {!setupOnly&&<><h4>Reference Recording</h4><p className="hint">Optional local microphone recording, maximum 30 seconds. Start recording before practice; stop after playing. Audio is not uploaded automatically.</p><button className="secondary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||recording} onClick={()=>void record()}>Record reference</button><button className="secondary" disabled={!recording} onClick={()=>input.current?.stopRecording()}>Stop recording</button>{audio&&<button className="secondary" onClick={downloadAudio}>Save reference audio</button>}
  <h4>Practice Mode (Experimental)</h4>
  <p className="hint">Use headphones. Stop Exercise Player. Listen for one bar, then play the MIDI pattern once with the click. Simultaneous notes count as one onset.</p>
  <label>Practice BPM<input type="text" inputMode="numeric" disabled={individualTraining||!!trainingGroup||sensing||practicing||calibrating} value={bpm} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}}/></label>
  <button className="primary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||calibrating||practicing} onClick={startPractice}>{practicing?'Practicing…':'Start Practice'}</button>
  {result&&<div role="status"><h4>Timing score: {result.accuracy}%</h4><p>Matched: {result.matched.length} · Missed: {result.missed} · Extra: {result.extra}</p><p>Mean absolute timing error: {result.averageError===null?'—':result.averageError.toFixed(1)+' ms'}</p><p>{(['Perfect','Good','Early','Late','Poor'] as const).map(g=>g+': '+result.matched.filter(h=>h.grade===g).length).join(' · ')}</p></div>}
  {debug&&<details><summary>Detection Debug Report</summary><p>Detected hits and corrected timing relative to exercise start (ms). No raw audio recorded.</p><textarea readOnly rows={12} value={debug} onFocus={e=>e.currentTarget.select()}/></details>}
+ </>}
  {error&&<p role="alert">{error}</p>}
  </div>;
 }
