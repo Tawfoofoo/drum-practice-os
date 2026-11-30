@@ -1,34 +1,37 @@
-// V2: transient rise with adaptive background and peak-relative rearming.
+// V3 experimental: short-window energy rise and decaying retrigger guard.
 class DrumOnsetProcessor extends AudioWorkletProcessor {
  constructor(){
-  super();this.fast=0;this.floor=0;this.peak=0;this.last=-Infinity;
-  this.armed=true;this.threshold=0.025;this.cooldown=0.025;
+  super();
+  this.fast=0;this.slow=0;this.floor=0;this.guard=0;this.last=-Infinity;
+  this.threshold=0.025;this.cooldown=0.025;
   this.port.onmessage=e=>{
    if(e.data.type==='threshold')this.threshold=Math.max(0.001,Number(e.data.value)||0.025);
    if(e.data.type==='cooldown')this.cooldown=Math.max(0.012,Math.min(0.08,Number(e.data.value)||0.025));
   };
-  this.a=1-Math.exp(-1/(sampleRate*0.00025));
-  this.up=1-Math.exp(-1/(sampleRate*0.5));
-  this.down=1-Math.exp(-1/(sampleRate*0.025));
+  this.a=1-Math.exp(-1/(sampleRate*0.0015));
+  this.b=1-Math.exp(-1/(sampleRate*0.012));
+  this.noise=1-Math.exp(-1/(sampleRate*0.5));
+  this.decay=Math.exp(-1/(sampleRate*0.018));
  }
  process(inputs){
   const channels=inputs[0];if(!channels||!channels.length)return true;
   for(let i=0;i<channels[0].length;i++){
    let v=0;for(const c of channels)v=Math.max(v,Math.abs(c[i]||0));
-   this.fast+=(v-this.fast)*this.a;
+   this.fast+=(v*v-this.fast)*this.a;
+   const level=Math.sqrt(this.fast),baseline=Math.sqrt(this.slow);
+   this.slow+=(this.fast-this.slow)*this.b;
    const t=(currentFrame+i)/sampleRate;
-   const gate=Math.max(this.threshold,this.floor*2.2);
-   if(this.armed && t-this.last>=this.cooldown && this.fast>gate){
-    this.last=t;this.armed=false;this.peak=this.fast;
-    this.port.postMessage({type:'hit',time:t,level:this.fast});
+   const gate=Math.max(this.threshold,this.floor*3);
+   this.guard*=this.decay;
+   if(t-this.last>=this.cooldown && level>gate &&
+      level>baseline*1.65 && level-baseline>gate*0.35 &&
+      level>this.guard*1.15){
+    this.last=t;this.guard=level;
+    this.port.postMessage({type:'hit',time:t,level});
    }
-   if(!this.armed){
-    this.peak=Math.max(this.peak,this.fast);
-    if(t-this.last>=this.cooldown && this.fast<Math.max(gate*0.65,this.peak*0.35))this.armed=true;
-   }
-   // Do not train the noise floor on loud drum transients.
-   if(this.fast<this.floor)this.floor+=(this.fast-this.floor)*this.down;
-   else if(this.armed&&this.fast<gate)this.floor+=(this.fast-this.floor)*this.up;
+   // Track the initial attack peak, then let the guard decay.
+   if(t-this.last<0.012)this.guard=Math.max(this.guard,level);
+   if(t-this.last>0.1 && level<gate)this.floor+=(level-this.floor)*this.noise;
   }
   return true;
  }
