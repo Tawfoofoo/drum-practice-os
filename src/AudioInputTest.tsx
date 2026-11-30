@@ -27,6 +27,11 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  const [result,setResult]=useState<ReturnType<typeof matchTiming>|null>(null);
  const practice=useRef<{hits:number[];levels:number[]}|null>(null);
  const [debug,setDebug]=useState('');
+ const [recording,setRecording]=useState(false);
+ const [audio,setAudio]=useState<Blob|null>(null);
+ const recordTimer=useRef<number|undefined>(undefined);
+ async function record(){const engine=input.current;if(!engine||recording)return;setRecording(true);setAudio(null);try{const pending=engine.startRecording();recordTimer.current=window.setTimeout(()=>engine.stopRecording(),30000);setAudio(await pending);}catch(e){setError(String(e));}finally{window.clearTimeout(recordTimer.current);setRecording(false);}}
+ function downloadAudio(){if(!audio)return;const url=URL.createObjectURL(audio);const a=document.createElement('a');a.href=url;a.download='drum-reference.'+(audio.type.includes('mp4')?'m4a':audio.type.includes('ogg')?'ogg':'webm');a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
  function startPractice(){
   const engine=input.current;if(!engine||state!=='running'||calibrating||practicing)return;
   const tempo=Math.max(40,Math.min(300,Number(bpm)||100));setBpm(String(tempo));
@@ -91,6 +96,7 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  <button className="primary" disabled={state!=='running'||calibrating||practicing} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
  <label>Combined timing offset (ms)<input type="text" inputMode="text" disabled={calibrating||practicing} value={offset} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^-?\d{0,3}$/.test(e.target.value))setOffset(e.target.value);}} onBlur={()=>saveOffset(Math.max(-250,Math.min(250,Number(offset)||0)))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
  <p role="status">{report}</p>
+ <h4>Reference Recording</h4><p className="hint">Optional local microphone recording, maximum 30 seconds. Start recording before practice; stop after playing. Audio is not uploaded automatically.</p><button className="secondary" disabled={state!=='running'||recording} onClick={()=>void record()}>Record reference</button><button className="secondary" disabled={!recording} onClick={()=>input.current?.stopRecording()}>Stop recording</button>{audio&&<button className="secondary" onClick={downloadAudio}>Save reference audio</button>}
  <h4>Practice Mode (Experimental)</h4>
  <p className="hint">Use headphones. Stop Exercise Player. Listen for one bar, then play the MIDI pattern once with the click. Simultaneous notes count as one onset.</p>
  <label>Practice BPM<input type="text" inputMode="numeric" disabled={practicing||calibrating} value={bpm} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}}/></label>
