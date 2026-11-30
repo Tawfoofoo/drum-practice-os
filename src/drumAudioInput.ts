@@ -3,7 +3,7 @@ export class DrumAudioInput {
  private stream:MediaStream|null=null;
  private node:AudioWorkletNode|null=null;
  private generation=0;
- async start(deviceId:string,onHit:(time:number,level:number)=>void,threshold=0.025){
+ async start(deviceId:string,onHit:(time:number,level:number)=>void,threshold=0.025,cooldown=25){
   await this.stop();const token=++this.generation;
   const ctx=new AudioContext();this.ctx=ctx;
   try{
@@ -16,6 +16,7 @@ export class DrumAudioInput {
    const node=new AudioWorkletNode(ctx,'drum-onset');this.node=node;
    node.port.onmessage=e=>{if(token===this.generation&&e.data.type==='hit')onHit(e.data.time*1000,e.data.level);};
    node.port.postMessage({type:'threshold',value:threshold});
+   node.port.postMessage({type:'cooldown',value:cooldown/1000});
    const mute=ctx.createGain();mute.gain.value=0;
    ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(ctx.destination);
   }catch(e){if(token===this.generation)await this.stop();throw e;}
@@ -32,5 +33,6 @@ export class DrumAudioInput {
  }
  get currentTime(){return (this.ctx?.currentTime??0)*1000;}
  setThreshold(value:number){this.node?.port.postMessage({type:'threshold',value});}
+ setCooldown(ms:number){this.node?.port.postMessage({type:'cooldown',value:ms/1000});}
  async stop(){this.generation++;this.node?.disconnect();this.node=null;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;const ctx=this.ctx;this.ctx=null;if(ctx&&ctx.state!=='closed')await ctx.close();}
 }
