@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import DrumKitSetup from './DrumKitSetup';
 import {DrumAudioInput} from './drumAudioInput';
 
 import {type MidiPattern} from './midi';
@@ -154,12 +155,15 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  <button className="primary" disabled={!!trainingGroup||sensing||state!=='running'||calibrating||practicing||recording} onClick={autoSensitivity}>{sensing?'Measuring…':'Auto Sensitivity'}</button>
  {sensing&&<button className="secondary" onClick={()=>{cancelSensitivity();setSensitivityReport('Cancelled. Previous threshold kept.');}}>Cancel</button>}
  <p role="status">{sensitivityReport}</p>
+ <DrumKitSetup disabled={state!=='idle'}/>
+ <details><summary>Legacy five-group recognition lab (experimental, not linked to kit profiles)</summary>
  <h4>Drum Recognition Lab (Experimental)</h4>
  <p className="hint">Train each group with 8 isolated hits, about one second apart. Use headphones. Train on your own kit; no audio is uploaded. Recognition is not used in timing scores.</p>
  {drumGroups.map(group=><button key={group} className="secondary" disabled={!!trainingGroup||sensing||calibrating||practicing||recording||state!=='running'} onClick={()=>{training.current={group,samples:[]};setTrainingCount(0);setTrainingGroup(group);setRecognized('—');}}>Train {group} ({profileCounts[group]||0}/8)</button>)}
  {trainingGroup&&<p role="status">Play {trainingGroup}: {trainingCount}/8 <button className="secondary" onClick={()=>{training.current=null;setTrainingGroup(null);}}>Cancel training</button></p>}
  <p role="status">Last recognized group: <strong>{recognized}</strong></p>
  <button className="secondary" disabled={!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{profiles.current={};setProfileCounts({});setRecognized('—');try{localStorage.removeItem('drum.recognition.'+device);}catch{}}}>Clear recognition profiles</button>
+ </details>
  <h4>Latency Calibration (Experimental)</h4>
  <p className="hint">Use headphones. Listen to 4 count-in clicks, then strike once per click for 8 beats at 80 BPM. Stop playback first.</p>
  <button className="primary" disabled={!!trainingGroup||sensing||state!=='running'||calibrating||practicing} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
