@@ -14,10 +14,10 @@ export default function AudioInputTest(){
  const calibration=useRef<{targets:number[];hits:number[]}|null>(null);
  const timeout=useRef<number|undefined>(undefined);
  const [calibrating,setCalibrating]=useState(false);
- const [offset,setOffset]=useState(0);
+ const [offset,setOffset]=useState('0');
  const [report,setReport]=useState('');
- function saveOffset(value:number){setOffset(value);localStorage.setItem('drum.offset.'+device,String(value));}
- useEffect(()=>{setOffset(Number(localStorage.getItem('drum.offset.'+device))||0);},[device]);
+ function saveOffset(value:number){setOffset(String(value));localStorage.setItem('drum.offset.'+device,String(value));}
+ useEffect(()=>{setOffset(String(Number(localStorage.getItem('drum.offset.'+device))||0));},[device]);
  function calibrate(){
   const engine=input.current;if(!engine||state!=='running'||calibrating)return;
   const clicks=engine.scheduleClicks(12,80);
@@ -55,7 +55,7 @@ export default function AudioInputTest(){
  <h4>Latency Calibration (Experimental)</h4>
  <p className="hint">Use headphones. Listen to 4 count-in clicks, then strike once per click for 8 beats at 80 BPM. Stop playback first.</p>
  <button className="primary" disabled={state!=='running'||calibrating} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
- <label>Combined timing offset (ms)<input type="number" min="-250" max="250" disabled={calibrating} value={offset} onChange={e=>saveOffset(Math.max(-250,Math.min(250,Number(e.target.value)||0)))}/></label>
+ <label>Combined timing offset (ms)<input type="text" inputMode="text" disabled={calibrating} value={offset} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^-?\d{0,3}$/.test(e.target.value))setOffset(e.target.value);}} onBlur={()=>saveOffset(Math.max(-250,Math.min(250,Number(offset)||0)))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
  <p role="status">{report}</p>
  {error&&<p role="alert">{error}</p>}
  </div>;
