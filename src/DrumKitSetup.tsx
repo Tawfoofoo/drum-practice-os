@@ -13,7 +13,7 @@ export function load():Store{
 export default function DrumKitSetup({disabled}:{disabled:boolean}){
  const [store,setStore]=useState(load);
  const [name,setName]=useState('');
- const [notes,setNotes]=useState<number[]>([36,38,42,48,47,43,49,51]);
+ const [notes,setNotes]=useState<number[]>([36,38,42,48,47,41,49,57,51]);
  const [sizes,setSizes]=useState({...defaults});
  const [editing,setEditing]=useState('');
  const [message,setMessage]=useState('');
@@ -26,7 +26,7 @@ export default function DrumKitSetup({disabled}:{disabled:boolean}){
  <label>Active kit<select disabled={disabled} value={store.active} onChange={e=>persist({...store,active:e.target.value})}><option value="">Select kit</option>{store.kits.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
  {active&&<p>{active.notes.length} pieces · {active.notes.filter(n=>[50,48,47,43,41].includes(n)).length} toms · {pieces.filter(p=>active.notes.includes(p[0])).map(p=>p[1]+(defaults[p[0]]?' ('+(active.sizes?.[p[0]]??defaults[p[0]])+'″)':'')).join(', ')}</p>}
  <button className="secondary" disabled={disabled||!active} onClick={()=>{if(active){setEditing(active.id);setName(active.name);setNotes([...active.notes]);setSizes({...defaults,...active.sizes});}}}>Edit active kit</button>
- <button className="secondary" disabled={disabled} onClick={()=>{setEditing('');setName('');setNotes([36,38,42,48,47,43,49,51]);setSizes({...defaults});}}>New kit</button>
+ <button className="secondary" disabled={disabled} onClick={()=>{setEditing('');setName('');setNotes([36,38,42,48,47,41,49,57,51]);setSizes({...defaults});}}>New kit</button>
  <button className="secondary" disabled={disabled||!active} onClick={()=>{if(active&&window.confirm('Delete '+active.name+'?')){if(persist({active:'',kits:store.kits.filter(k=>k.id!==active.id)})){setEditing('');setName('');}}}}>Delete active kit</button>
  <label>{editing?'Edit kit name':'New kit name'}<input disabled={disabled} value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:8}}>{pieces.map(([pitch,label])=><label key={pitch} style={{display:'flex',alignItems:'center',gap:8}}><input style={{width:'auto'}} type="checkbox" disabled={disabled} checked={notes.includes(pitch)} onChange={e=>setNotes(old=>e.target.checked?[...old,pitch]:old.filter(n=>n!==pitch))}/>{label}{defaults[pitch]&&<select aria-label={label+' size'} disabled={disabled||!notes.includes(pitch)} value={sizes[pitch]} onChange={e=>setSizes(old=>({...old,[pitch]:Number(e.target.value)}))}>{[6,8,10,12,13,14,15,16,18,20].map(n=><option key={n} value={n}>{n}″</option>)}</select>}</label>)}</div>
