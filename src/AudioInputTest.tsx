@@ -9,6 +9,7 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  const [devices,setDevices]=useState<MediaDeviceInfo[]>([]);
  const [device,setDevice]=useState('');
  const [threshold,setThreshold]=useState(0.025);
+ const [cooldown,setCooldown]=useState(25);
  const [state,setState]=useState<'idle'|'starting'|'running'>('idle');
  const [count,setCount]=useState(0);
  const [level,setLevel]=useState(0);
@@ -61,7 +62,7 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
   const token=++active.current;setState('starting');setError('');setCount(0);setLevel(0);
   const engine=input.current??(input.current=new DrumAudioInput());
   try{
-   await engine.start(device,(time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);calibration.current?.hits.push(time);practice.current?.hits.push(time);}},threshold);
+   await engine.start(device,(time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);calibration.current?.hits.push(time);practice.current?.hits.push(time);}},threshold,cooldown);
    if(token!==active.current)return;
    setState('running');await refresh();
   }catch(e){if(token===active.current){await stop();setError(e instanceof Error?e.message:String(e));}}
@@ -71,11 +72,13 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  <p className="hint">ทดสอบเสียงกลองโดยหยุด Exercise Player ก่อน ระบบนับจังหวะรวม ไม่แยกชิ้นกลอง</p>
  <label>Audio Input<select value={device} disabled={state!=='idle'} onChange={e=>setDevice(e.target.value)}><option value="">System default</option>{devices.filter(d=>d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||'Audio input '+(i+1)}</option>)}</select></label>
  <label>Detection threshold: {threshold.toFixed(3)} (lower = more sensitive)<input type="range" disabled={calibrating||practicing} min="0.005" max="0.15" step="0.005" value={threshold} onChange={e=>{const v=Number(e.target.value);setThreshold(v);input.current?.setThreshold(v);}}/></label>
+ <label>Onset cooldown: {cooldown} ms<input type="range" min="12" max="80" step="1" disabled={calibrating||practicing} value={cooldown} onChange={e=>{const v=Number(e.target.value);setCooldown(v);input.current?.setCooldown(v);}}/></label>
  <button className="primary" disabled={state!=='idle'} onClick={()=>void start()}>{state==='starting'?'Connecting…':'Start Input'}</button>
  <button className="secondary" disabled={state==='idle'} onClick={()=>void stop()}>Stop Input</button>
  <button className="secondary" onClick={()=>{setCount(0);setLevel(0);}}>Reset Count</button>
  <p role="status">Detected hits: <strong>{count}</strong> · Last hit level: {level.toFixed(3)}</p>
- <button className="secondary" disabled={calibrating||practicing} onClick={()=>{setThreshold(0.015);input.current?.setThreshold(0.015);}}>Mesh Head preset</button>
+ <button className="secondary" disabled={calibrating||practicing} onClick={()=>{setThreshold(0.015);input.current?.setThreshold(0.015);setCooldown(25);input.current?.setCooldown(25);}}>Mesh Head preset</button>
+ <button className="secondary" disabled={calibrating||practicing} onClick={()=>{setThreshold(0.025);input.current?.setThreshold(0.025);setCooldown(35);input.current?.setCooldown(35);}}>Acoustic preset</button>
  <h4>Latency Calibration (Experimental)</h4>
  <p className="hint">Use headphones. Listen to 4 count-in clicks, then strike once per click for 8 beats at 80 BPM. Stop playback first.</p>
  <button className="primary" disabled={state!=='running'||calibrating||practicing} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
