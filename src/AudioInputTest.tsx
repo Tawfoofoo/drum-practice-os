@@ -9,6 +9,9 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  const [devices,setDevices]=useState<MediaDeviceInfo[]>([]);
  const [device,setDevice]=useState('');
  const [threshold,setThreshold]=useState(0.025);
+ const [thresholdDraft,setThresholdDraft]=useState<string|null>(null);
+ function applyThreshold(v:number){const n=Math.round(Math.max(0.001,Math.min(0.15,v))*1000)/1000;setThreshold(n);input.current?.setThreshold(n);}
+ function commitThreshold(){if(thresholdDraft!==null&&thresholdDraft.trim()!==''&&Number.isFinite(Number(thresholdDraft)))applyThreshold(Number(thresholdDraft));setThresholdDraft(null);}
  const [cooldown,setCooldown]=useState(25);
  const [state,setState]=useState<'idle'|'starting'|'running'>('idle');
  const [count,setCount]=useState(0);
@@ -71,7 +74,8 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  <h3>Audio Input Test (Experimental)</h3>
  <p className="hint">ทดสอบเสียงกลองโดยหยุด Exercise Player ก่อน ระบบนับจังหวะรวม ไม่แยกชิ้นกลอง</p>
  <label>Audio Input<select value={device} disabled={state!=='idle'} onChange={e=>setDevice(e.target.value)}><option value="">System default</option>{devices.filter(d=>d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||'Audio input '+(i+1)}</option>)}</select></label>
- <label>Detection threshold: {threshold.toFixed(3)} (lower = more sensitive)<input type="range" disabled={calibrating||practicing} min="0.005" max="0.15" step="0.005" value={threshold} onChange={e=>{const v=Number(e.target.value);setThreshold(v);input.current?.setThreshold(v);}}/></label>
+ <label>Detection threshold: {threshold.toFixed(3)} (lower = more sensitive)<input type="range" disabled={calibrating||practicing} min="0.001" max="0.15" step="0.001" value={threshold} onChange={e=>{setThresholdDraft(null);applyThreshold(Number(e.target.value));}}/></label>
+ <label>Threshold (0.001–0.150)<input type="text" inputMode="decimal" disabled={calibrating||practicing} value={thresholdDraft??threshold.toFixed(3)} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d*\.?\d{0,3}$/.test(e.target.value))setThresholdDraft(e.target.value);}} onBlur={commitThreshold} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
  <label>Onset cooldown: {cooldown} ms<input type="range" min="12" max="80" step="1" disabled={calibrating||practicing} value={cooldown} onChange={e=>{const v=Number(e.target.value);setCooldown(v);input.current?.setCooldown(v);}}/></label>
  <button className="primary" disabled={state!=='idle'} onClick={()=>void start()}>{state==='starting'?'Connecting…':'Start Input'}</button>
  <button className="secondary" disabled={state==='idle'} onClick={()=>void stop()}>Stop Input</button>
