@@ -15,6 +15,15 @@ import {
 
 import { Metronome } from './metronome';
 import Curriculum from './Curriculum';
+import AudioInputTest from './AudioInputTest';
+import {load as loadKits} from './DrumKitSetup';
+import type {MidiPattern} from './midi';
+const setupPattern:MidiPattern={id:'setup',name:'Setup',ppq:480,bpm:100,numerator:4,denominator:4,notes:[],source:'setup'};
+function TodayKit({manage,practice}:{manage:()=>void;practice:()=>void}){
+ const [store,setStore]=useState(loadKits);
+ const kit=store.kits.find(k=>k.id===store.active);
+ return <section className="panel"><h3>Active Drum Kit</h3><select aria-label="Active drum kit" value={store.active} onChange={e=>{const next={...store,active:e.target.value};try{localStorage.setItem('drum.kits.v1',JSON.stringify(next));setStore(next);}catch{}}}><option value="">Select kit</option>{store.kits.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select>{kit&&<p>{kit.notes.length} pieces · {kit.notes.filter(n=>[50,48,47,43,41].includes(n)).length} toms</p>}<button className="secondary" onClick={manage}>Manage Kit / Check Audio</button> <button className="primary" onClick={practice}>MIDI Practice</button></section>;
+}
 
 type Tab = 'home' | 'library' | 'curriculum' | 'history' | 'settings';
 
@@ -638,6 +647,7 @@ export default function App() {
                 </div>
               </section>
 
+              <TodayKit manage={()=>setTab('settings')} practice={()=>setTab('curriculum')}/>
               <div className="section-head">
                 <h3>
                   <CalendarDays size={19} /> Adaptive Plan วันนี้
@@ -1007,6 +1017,7 @@ export default function App() {
           {tab === 'settings' && (
             <>
               <h2>Practice Settings</h2>
+              <AudioInputTest pattern={setupPattern} setupOnly/>
 
               <section className="panel">
                 <label>
