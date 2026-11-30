@@ -25,7 +25,8 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  const [bpm,setBpm]=useState(String(pattern.bpm||100));
  const [practicing,setPracticing]=useState(false);
  const [result,setResult]=useState<ReturnType<typeof matchTiming>|null>(null);
- const practice=useRef<{hits:number[]}|null>(null);
+ const practice=useRef<{hits:number[];levels:number[]}|null>(null);
+ const [debug,setDebug]=useState('');
  function startPractice(){
   const engine=input.current;if(!engine||state!=='running'||calibrating||practicing)return;
   const tempo=Math.max(40,Math.min(300,Number(bpm)||100));setBpm(String(tempo));
@@ -38,10 +39,12 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
   const clicks=engine.scheduleClicks((bars+1)*beats,60000/interval,beats);
   const start=clicks[beats],end=start+bars*bar*unit, correction=Number(offset)||0;
   const expected=pattern.notes.map(n=>start+n.tick*unit);
-  const run={hits:[] as number[]};practice.current=run;setPracticing(true);setResult(null);setError('');
+  const run={hits:[] as number[],levels:[] as number[]};setDebug('');practice.current=run;setPracticing(true);setResult(null);setError('');
   timeout.current=window.setTimeout(()=>{
    practice.current=null;setPracticing(false);
-   setResult(matchTiming(expected,run.hits.filter(h=>h-correction>=start-120&&h-correction<end+120),correction));
+   const filtered=run.hits.filter(h=>h-correction>=start-120&&h-correction<end+120);
+   const scored=matchTiming(expected,filtered,correction);setResult(scored);
+   setDebug(JSON.stringify({bpm:tempo,threshold,cooldown,offset:correction,expectedMs:[...new Set(expected)].map(t=>Math.round((t-start)*10)/10),detectedInWindow:filtered.length,hits:run.hits.map((t,i)=>({ms:Math.round((t-start-correction)*10)/10,level:run.levels[i],inWindow:filtered.includes(t)})),result:scored},null,2));
   },Math.max(0,end-engine.currentTime)+500);
  }
  function saveOffset(value:number){setOffset(String(value));localStorage.setItem('drum.offset.'+device,String(value));}
@@ -65,7 +68,7 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
   const token=++active.current;setState('starting');setError('');setCount(0);setLevel(0);
   const engine=input.current??(input.current=new DrumAudioInput());
   try{
-   await engine.start(device,(time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);calibration.current?.hits.push(time);practice.current?.hits.push(time);}},threshold,cooldown);
+   await engine.start(device,(time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);calibration.current?.hits.push(time);practice.current?.hits.push(time);practice.current?.levels.push(peak);}},threshold,cooldown);
    if(token!==active.current)return;
    setState('running');await refresh();
   }catch(e){if(token===active.current){await stop();setError(e instanceof Error?e.message:String(e));}}
@@ -93,6 +96,7 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  <label>Practice BPM<input type="text" inputMode="numeric" disabled={practicing||calibrating} value={bpm} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}}/></label>
  <button className="primary" disabled={state!=='running'||calibrating||practicing} onClick={startPractice}>{practicing?'Practicing…':'Start Practice'}</button>
  {result&&<div role="status"><h4>Timing score: {result.accuracy}%</h4><p>Matched: {result.matched.length} · Missed: {result.missed} · Extra: {result.extra}</p><p>Mean absolute timing error: {result.averageError===null?'—':result.averageError.toFixed(1)+' ms'}</p><p>{(['Perfect','Good','Early','Late','Poor'] as const).map(g=>g+': '+result.matched.filter(h=>h.grade===g).length).join(' · ')}</p></div>}
+ {debug&&<details><summary>Detection Debug Report</summary><p>Detected hits and corrected timing relative to exercise start (ms). No raw audio recorded.</p><textarea readOnly rows={12} value={debug} onFocus={e=>e.currentTarget.select()}/></details>}
  {error&&<p role="alert">{error}</p>}
  </div>;
 }
