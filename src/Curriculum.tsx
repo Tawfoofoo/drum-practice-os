@@ -171,9 +171,9 @@ export default function Curriculum() {
       </label>}
       {selected && <>
         <p><strong>{selected.name}</strong> · {selected.bpm} BPM · {selected.numerator}/{selected.denominator} · {selected.notes.length} notes</p>
-        <ExercisePlayer key={selected.id} pattern={selected} />
+        <ExercisePlayer key={`player-${selected.id}`} pattern={selected} />
         <DrumScore pattern={selected} />
-        <AudioInputTest key={selected.id} pattern={selected} />
+        <AudioInputTest key={`input-${selected.id}`} pattern={selected} />
         <p className="hint">Score Preview: VexFlow · แสดงสูงสุด 16 ห้อง</p>
         <button className="secondary" onClick={() => {
           if (!confirm(`ลบ MIDI ${selected.name}? การเชื่อมกับ Lesson จะถูกลบด้วย`)) return;
