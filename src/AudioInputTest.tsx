@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import IndividualDrumLearning from './IndividualDrumLearning';
 import DrumKitSetup from './DrumKitSetup';
 import {DrumAudioInput} from './drumAudioInput';
 
@@ -17,6 +18,8 @@ function classify(features:number[],profiles:Profiles){
 export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  const input=useRef<DrumAudioInput|null>(null);
  const active=useRef(0);
+ const [individualHit,setIndividualHit]=useState<{time:number;features:number[]}|null>(null);
+ const [individualTraining,setIndividualTraining]=useState(false);
  const profiles=useRef<Profiles>({});
  const training=useRef<{group:DrumGroup;samples:number[][]}|null>(null);
  const [trainingGroup,setTrainingGroup]=useState<DrumGroup|null>(null);
@@ -127,6 +130,7 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
   try{
    await engine.start(device,(time,peak,features)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);
  if(features?.length===3&&features.every(Number.isFinite)){
+ setIndividualHit({time,features});
  const t=training.current;
  if(t){t.samples.push(features);setTrainingCount(t.samples.length);
  if(t.samples.length===8){profiles.current={...profiles.current,[t.group]:t.samples};setProfileCounts(Object.fromEntries(drumGroups.map(g=>[g,profiles.current[g]?.length||0])));training.current=null;setTrainingGroup(null);try{localStorage.setItem('drum.recognition.'+device,JSON.stringify(profiles.current));}catch{}}}
@@ -141,39 +145,40 @@ export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  <h3>Audio Input Test (Experimental)</h3>
  <p className="hint">ทดสอบเสียงกลองโดยหยุด Exercise Player ก่อน ระบบนับจังหวะรวม ไม่แยกชิ้นกลอง</p>
  <label>Audio Input<select value={device} disabled={state!=='idle'} onChange={e=>setDevice(e.target.value)}><option value="">System default</option>{devices.filter(d=>d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||'Audio input '+(i+1)}</option>)}</select></label>
- <label>Detection threshold: {threshold.toFixed(3)} (lower = more sensitive)<input type="range" disabled={!!trainingGroup||sensing||calibrating||practicing} min="0.001" max="0.15" step="0.001" value={threshold} onChange={e=>{setThresholdDraft(null);applyThreshold(Number(e.target.value));}}/></label>
- <label>Threshold (0.001–0.150)<input type="text" inputMode="decimal" disabled={!!trainingGroup||sensing||calibrating||practicing} value={thresholdDraft??threshold.toFixed(3)} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d*\.?\d{0,3}$/.test(e.target.value))setThresholdDraft(e.target.value);}} onBlur={commitThreshold} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
- <label>Onset cooldown: {cooldown} ms<input type="range" min="12" max="80" step="1" disabled={!!trainingGroup||sensing||calibrating||practicing} value={cooldown} onChange={e=>{const v=Number(e.target.value);setCooldown(v);input.current?.setCooldown(v);}}/></label>
+ <label>Detection threshold: {threshold.toFixed(3)} (lower = more sensitive)<input type="range" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} min="0.001" max="0.15" step="0.001" value={threshold} onChange={e=>{setThresholdDraft(null);applyThreshold(Number(e.target.value));}}/></label>
+ <label>Threshold (0.001–0.150)<input type="text" inputMode="decimal" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} value={thresholdDraft??threshold.toFixed(3)} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d*\.?\d{0,3}$/.test(e.target.value))setThresholdDraft(e.target.value);}} onBlur={commitThreshold} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
+ <label>Onset cooldown: {cooldown} ms<input type="range" min="12" max="80" step="1" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} value={cooldown} onChange={e=>{const v=Number(e.target.value);setCooldown(v);input.current?.setCooldown(v);}}/></label>
  <button className="primary" disabled={state!=='idle'} onClick={()=>void start()}>{state==='starting'?'Connecting…':'Start Input'}</button>
  <button className="secondary" disabled={state==='idle'} onClick={()=>void stop()}>Stop Input</button>
  <button className="secondary" onClick={()=>{setCount(0);setLevel(0);}}>Reset Count</button>
  <p role="status">Detected hits: <strong>{count}</strong> · Last hit level: {level.toFixed(3)}</p>
- <button className="secondary" disabled={!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{setThreshold(0.015);input.current?.setThreshold(0.015);setCooldown(25);input.current?.setCooldown(25);}}>Mesh Head preset</button>
- <button className="secondary" disabled={!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{setThreshold(0.025);input.current?.setThreshold(0.025);setCooldown(35);input.current?.setCooldown(35);}}>Acoustic preset</button>
+ <button className="secondary" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{setThreshold(0.015);input.current?.setThreshold(0.015);setCooldown(25);input.current?.setCooldown(25);}}>Mesh Head preset</button>
+ <button className="secondary" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{setThreshold(0.025);input.current?.setThreshold(0.025);setCooldown(35);input.current?.setCooldown(35);}}>Acoustic preset</button>
  <h4>Auto Sensitivity (Experimental)</h4>
  <p className="hint">18-second guided calibration. Stay silent first, then play soft, medium and strong hits. The suggested threshold uses the noise floor and soft hits; manual controls remain available.</p>
- <button className="primary" disabled={!!trainingGroup||sensing||state!=='running'||calibrating||practicing||recording} onClick={autoSensitivity}>{sensing?'Measuring…':'Auto Sensitivity'}</button>
+ <button className="primary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||calibrating||practicing||recording} onClick={autoSensitivity}>{sensing?'Measuring…':'Auto Sensitivity'}</button>
  {sensing&&<button className="secondary" onClick={()=>{cancelSensitivity();setSensitivityReport('Cancelled. Previous threshold kept.');}}>Cancel</button>}
  <p role="status">{sensitivityReport}</p>
  <DrumKitSetup disabled={state!=='idle'}/>
+ <IndividualDrumLearning device={device} running={state==='running'} busy={sensing||calibrating||practicing||recording||!!trainingGroup} hit={individualHit} onTraining={setIndividualTraining}/>
  <details><summary>Legacy five-group recognition lab (experimental, not linked to kit profiles)</summary>
  <h4>Drum Recognition Lab (Experimental)</h4>
  <p className="hint">Train each group with 8 isolated hits, about one second apart. Use headphones. Train on your own kit; no audio is uploaded. Recognition is not used in timing scores.</p>
- {drumGroups.map(group=><button key={group} className="secondary" disabled={!!trainingGroup||sensing||calibrating||practicing||recording||state!=='running'} onClick={()=>{training.current={group,samples:[]};setTrainingCount(0);setTrainingGroup(group);setRecognized('—');}}>Train {group} ({profileCounts[group]||0}/8)</button>)}
+ {drumGroups.map(group=><button key={group} className="secondary" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing||recording||state!=='running'} onClick={()=>{training.current={group,samples:[]};setTrainingCount(0);setTrainingGroup(group);setRecognized('—');}}>Train {group} ({profileCounts[group]||0}/8)</button>)}
  {trainingGroup&&<p role="status">Play {trainingGroup}: {trainingCount}/8 <button className="secondary" onClick={()=>{training.current=null;setTrainingGroup(null);}}>Cancel training</button></p>}
  <p role="status">Last recognized group: <strong>{recognized}</strong></p>
- <button className="secondary" disabled={!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{profiles.current={};setProfileCounts({});setRecognized('—');try{localStorage.removeItem('drum.recognition.'+device);}catch{}}}>Clear recognition profiles</button>
+ <button className="secondary" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} onClick={()=>{profiles.current={};setProfileCounts({});setRecognized('—');try{localStorage.removeItem('drum.recognition.'+device);}catch{}}}>Clear recognition profiles</button>
  </details>
  <h4>Latency Calibration (Experimental)</h4>
  <p className="hint">Use headphones. Listen to 4 count-in clicks, then strike once per click for 8 beats at 80 BPM. Stop playback first.</p>
- <button className="primary" disabled={!!trainingGroup||sensing||state!=='running'||calibrating||practicing} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
- <label>Combined timing offset (ms)<input type="text" inputMode="text" disabled={!!trainingGroup||sensing||calibrating||practicing} value={offset} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^-?\d{0,3}$/.test(e.target.value))setOffset(e.target.value);}} onBlur={()=>saveOffset(Math.max(-250,Math.min(250,Number(offset)||0)))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
+ <button className="primary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||calibrating||practicing} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
+ <label>Combined timing offset (ms)<input type="text" inputMode="text" disabled={individualTraining||!!trainingGroup||sensing||calibrating||practicing} value={offset} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^-?\d{0,3}$/.test(e.target.value))setOffset(e.target.value);}} onBlur={()=>saveOffset(Math.max(-250,Math.min(250,Number(offset)||0)))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
  <p role="status">{report}</p>
- <h4>Reference Recording</h4><p className="hint">Optional local microphone recording, maximum 30 seconds. Start recording before practice; stop after playing. Audio is not uploaded automatically.</p><button className="secondary" disabled={!!trainingGroup||sensing||state!=='running'||recording} onClick={()=>void record()}>Record reference</button><button className="secondary" disabled={!recording} onClick={()=>input.current?.stopRecording()}>Stop recording</button>{audio&&<button className="secondary" onClick={downloadAudio}>Save reference audio</button>}
+ <h4>Reference Recording</h4><p className="hint">Optional local microphone recording, maximum 30 seconds. Start recording before practice; stop after playing. Audio is not uploaded automatically.</p><button className="secondary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||recording} onClick={()=>void record()}>Record reference</button><button className="secondary" disabled={!recording} onClick={()=>input.current?.stopRecording()}>Stop recording</button>{audio&&<button className="secondary" onClick={downloadAudio}>Save reference audio</button>}
  <h4>Practice Mode (Experimental)</h4>
  <p className="hint">Use headphones. Stop Exercise Player. Listen for one bar, then play the MIDI pattern once with the click. Simultaneous notes count as one onset.</p>
- <label>Practice BPM<input type="text" inputMode="numeric" disabled={!!trainingGroup||sensing||practicing||calibrating} value={bpm} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}}/></label>
- <button className="primary" disabled={!!trainingGroup||sensing||state!=='running'||calibrating||practicing} onClick={startPractice}>{practicing?'Practicing…':'Start Practice'}</button>
+ <label>Practice BPM<input type="text" inputMode="numeric" disabled={individualTraining||!!trainingGroup||sensing||practicing||calibrating} value={bpm} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}}/></label>
+ <button className="primary" disabled={individualTraining||!!trainingGroup||sensing||state!=='running'||calibrating||practicing} onClick={startPractice}>{practicing?'Practicing…':'Start Practice'}</button>
  {result&&<div role="status"><h4>Timing score: {result.accuracy}%</h4><p>Matched: {result.matched.length} · Missed: {result.missed} · Extra: {result.extra}</p><p>Mean absolute timing error: {result.averageError===null?'—':result.averageError.toFixed(1)+' ms'}</p><p>{(['Perfect','Good','Early','Late','Poor'] as const).map(g=>g+': '+result.matched.filter(h=>h.grade===g).length).join(' · ')}</p></div>}
  {debug&&<details><summary>Detection Debug Report</summary><p>Detected hits and corrected timing relative to exercise start (ms). No raw audio recorded.</p><textarea readOnly rows={12} value={debug} onFocus={e=>e.currentTarget.select()}/></details>}
  {error&&<p role="alert">{error}</p>}
