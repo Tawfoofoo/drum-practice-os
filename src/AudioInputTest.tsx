@@ -129,12 +129,12 @@ export default function AudioInputTest({pattern,setupOnly=false}:{pattern:MidiPa
   const engine=input.current??(input.current=new DrumAudioInput());
   try{
    await engine.start(device,(time,peak,features)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);
- if(features?.length===3&&features.every(Number.isFinite)){
+ if(features?.length===28&&features.every(Number.isFinite)){
  setIndividualHit({time,features});
  const t=training.current;
- if(t){t.samples.push(features);setTrainingCount(t.samples.length);
+ if(t){t.samples.push(features.slice(0,3));setTrainingCount(t.samples.length);
  if(t.samples.length===8){profiles.current={...profiles.current,[t.group]:t.samples};setProfileCounts(Object.fromEntries(drumGroups.map(g=>[g,profiles.current[g]?.length||0])));training.current=null;setTrainingGroup(null);try{localStorage.setItem('drum.recognition.'+device,JSON.stringify(profiles.current));}catch{}}}
- else if(!calibration.current&&!sensitivity.current)setRecognized(classify(features,profiles.current));
+ else if(!calibration.current&&!sensitivity.current)setRecognized(classify(features.slice(0,3),profiles.current));
  }
  if(sensitivity.current?.stage===1)sensitivity.current.hits.push(peak);calibration.current?.hits.push(time);practice.current?.hits.push(time);practice.current?.levels.push(peak);}},threshold,cooldown);
    if(token!==active.current)return;
