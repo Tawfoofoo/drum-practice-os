@@ -125,22 +125,22 @@ export default function Curriculum() {
   async function importMidi(file?: File) {
     if (!file) return;
     try {
-      if (file.size > 5_000_000) throw new Error('ไฟล์ MIDI ต้องไม่เกิน 5 MB');
+      if (file.size > 5_000_000) throw new Error('MIDI file must not exceed 5 MB.');
       const pattern = normalizePattern(parseMidi(await file.arrayBuffer(), file.name));
       setPatterns(old => [...old, pattern]);
       setSelectedId(pattern.id);
-      setMessage(`นำเข้า ${pattern.name} สำเร็จ (${pattern.notes.length} notes)`);
-    } catch (e) { setMessage(e instanceof Error ? e.message : 'นำเข้า MIDI ไม่สำเร็จ'); }
+      setMessage(`Imported ${pattern.name} (${pattern.notes.length} notes)`);
+    } catch (e) { setMessage(e instanceof Error ? e.message : 'MIDI import failed.'); }
     finally { if (fileRef.current) fileRef.current.value = ''; }
   }
 
   function addCourse() {
-    const title = prompt('ชื่อ Course ใหม่');
+    const title = prompt('New course name');
     if (!title?.trim()) return;
     setCourses(old => [...old, { id: uid(), title: title.trim(), lessons: [] }]);
   }
   function addLesson(courseId: string) {
-    const title = prompt('ชื่อ Lesson ใหม่');
+    const title = prompt('New lesson name');
     if (!title?.trim()) return;
     setCourses(old => old.map(c => c.id === courseId
       ? { ...c, lessons: [...c.lessons, { id: uid(), title: title.trim(), description: '', patternIds: [] }] }
@@ -159,12 +159,12 @@ export default function Curriculum() {
   return <div className="stack">
     <section className="panel">
       <div className="section-head"><h2>MIDI Exercise Library</h2><span>{patterns.length} patterns</span></div>
-      <p className="hint">นำเข้าไฟล์ MIDI จาก Logic Pro เพื่อสร้างแบบฝึกและแสดงโน้ตกลอง</p>
+      <p className="hint">Import MIDI from Logic Pro to create exercises and display drum notation.</p>
       <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi" className="hidden-input"
         onChange={e => void importMidi(e.target.files?.[0])} />
       <button className="primary" onClick={() => fileRef.current?.click()}>+ Import MIDI</button>
       {message && <p role="status">{message}</p>}
-      {patterns.length > 0 && <label>เลือก MIDI Exercise
+      {patterns.length > 0 && <label>Select MIDI exercise
         <select value={selected?.id ?? ''} onChange={e => setSelectedId(e.target.value)}>
           {patterns.map(p => <option key={p.id} value={p.id}>{p.name} · {p.bpm} BPM</option>)}
         </select>
@@ -174,36 +174,36 @@ export default function Curriculum() {
         <ExercisePlayer key={`player-${selected.id}`} pattern={selected} />
         <DrumScore pattern={selected} />
         <AudioInputTest key={`input-${selected.id}`} pattern={selected} />
-        <p className="hint">Score Preview: VexFlow · แสดงสูงสุด 16 ห้อง</p>
+        <p className="hint">Score Preview: VexFlow · Up to 16 bars</p>
         <button className="secondary" onClick={() => {
-          if (!confirm(`ลบ MIDI ${selected.name}? การเชื่อมกับ Lesson จะถูกลบด้วย`)) return;
+          if (!confirm(`Delete MIDI ${selected.name}? Lesson links will also be removed.`)) return;
           setPatterns(old => old.filter(p => p.id !== selected.id));
           setCourses(old => old.map(c => ({ ...c, lessons: c.lessons.map(l => ({ ...l, patternIds: l.patternIds.filter(id => id !== selected.id) })) })));
           setSelectedId('');
-        }}>ลบ MIDI ที่เลือก</button>
+        }}>Delete selected MIDI</button>
       </>}
     </section>
     <section className="panel">
       <div className="section-head"><h2>Courses & Lessons</h2><button className="primary" onClick={addCourse}>+ Course</button></div>
-      {courses.length === 0 && <p className="hint">ยังไม่มี Course — กด + Course เพื่อเริ่มสร้างหลักสูตร</p>}
+      {courses.length === 0 && <p className="hint">No courses yet. Select + Course to get started.</p>}
       {courses.map(course => <article key={course.id} className="panel">
         <div className="section-head"><h3>{course.title}</h3><button className="secondary" onClick={() => addLesson(course.id)}>+ Lesson</button></div>
         {course.lessons.map(lesson => <div key={lesson.id} style={{ marginTop: 16 }}>
           <h4>{lesson.title}</h4>
-          <label>รายละเอียด Lesson
+          <label>Lesson description
             <textarea value={lesson.description} onChange={e => setCourses(old => old.map(c => c.id !== course.id ? c : {
               ...c, lessons: c.lessons.map(l => l.id === lesson.id ? { ...l, description: e.target.value } : l)
-            }))} placeholder="เป้าหมายและรายละเอียดการฝึก" />
+            }))} placeholder="Practice goals and details" />
           </label>
-          <p className="hint">เชื่อม MIDI Exercise กับ Lesson (เลือกได้หลายรายการ)</p>
-          {patterns.length === 0 ? <p className="hint">กรุณา Import MIDI ก่อน</p> : patterns.map(pattern =>
+          <p className="hint">Link MIDI exercises to this lesson (multiple selections allowed).</p>
+          {patterns.length === 0 ? <p className="hint">Import MIDI first.</p> : patterns.map(pattern =>
             <label key={pattern.id} className="checkline" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
               <input type="checkbox" checked={lesson.patternIds.includes(pattern.id)}
                 onChange={() => togglePattern(course.id, lesson.id, pattern.id)} />
               {pattern.name} · {pattern.bpm} BPM
             </label>
           )}
-          <small>เชื่อมแล้ว {lesson.patternIds.filter(id => patterns.some(p => p.id === id)).length} MIDI Exercise</small>
+          <small>Linked: {lesson.patternIds.filter(id => patterns.some(p => p.id === id)).length} MIDI Exercise</small>
         </div>)}
       </article>)}
     </section>
