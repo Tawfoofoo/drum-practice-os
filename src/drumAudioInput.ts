@@ -20,6 +20,16 @@ export class DrumAudioInput {
    ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(ctx.destination);
   }catch(e){if(token===this.generation)await this.stop();throw e;}
  }
+ scheduleClicks(count=12,bpm=80){
+  const ctx=this.ctx;if(!ctx||ctx.state!=='running')throw new Error('Start Input first');
+  const start=ctx.currentTime+0.6,interval=60/bpm;
+  return Array.from({length:count},(_,i)=>{
+   const at=start+i*interval,osc=ctx.createOscillator(),gain=ctx.createGain();
+   osc.frequency.value=i%4===0?1300:880;gain.gain.setValueAtTime(0.12,at);gain.gain.exponentialRampToValueAtTime(0.001,at+0.035);
+   osc.connect(gain).connect(ctx.destination);osc.start(at);osc.stop(at+0.04);
+   return at*1000;
+  });
+ }
  get currentTime(){return (this.ctx?.currentTime??0)*1000;}
  setThreshold(value:number){this.node?.port.postMessage({type:'threshold',value});}
  async stop(){this.generation++;this.node?.disconnect();this.node=null;this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;const ctx=this.ctx;this.ctx=null;if(ctx&&ctx.state!=='closed')await ctx.close();}
