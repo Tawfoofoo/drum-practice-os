@@ -1,12 +1,12 @@
 import {useState} from 'react';
-const pieces=[
+export const pieces=[
  [36,'Kick'],[38,'Snare'],[42,'Hi-hat'],[50,'Additional Tom'],[48,'Tom 1'],[47,'Tom 2'],[43,'Floor Tom 1'],[41,'Floor Tom 2'],[49,'Crash 1'],[57,'Crash 2'],[51,'Ride'],[55,'Splash'],[52,'China']
 ] as const;
 const defaults:Record<number,number>={50:8,48:10,47:12,43:14,41:16};
-type Kit={id:string;name:string;notes:number[];sizes?:Record<number,number>};
+export type Kit={id:string;name:string;notes:number[];sizes?:Record<number,number>};
 type Store={active:string;kits:Kit[]};
 const key='drum.kits.v1';
-function load():Store{
+export function load():Store{
  try{const s=JSON.parse(localStorage.getItem(key)||'null');if(s&&Array.isArray(s.kits)&&s.kits.every((k:Kit)=>typeof k.id==='string'&&typeof k.name==='string'&&Array.isArray(k.notes)&&k.notes.every(n=>pieces.some(p=>p[0]===n))))return {kits:s.kits,active:s.kits.some((k:Kit)=>k.id===s.active)?s.active:''};}catch{}
  return {active:'',kits:[]};
 }
