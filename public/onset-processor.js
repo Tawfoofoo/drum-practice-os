@@ -1,9 +1,10 @@
-// V4 experimental: adaptive noise floor and attack/valley retrigger.
+// V5 experimental: local transient rise, without a fixed peak-relative rearm gate.
 class DrumOnsetProcessor extends AudioWorkletProcessor {
  constructor(){
   super();
-  this.fast=0;this.slow=0;this.floor=0;this.peak=0;this.valley=0;this.last=-Infinity;
-  this.threshold=0.025;this.cooldown=0.025;this.armed=true;
+  this.fast=0;this.slow=0;this.floor=0;this.last=-Infinity;
+  this.threshold=0.025;this.cooldown=0.025;
+  this.previous=0;this.valley=0;this.armed=true;
   this.port.onmessage=e=>{
    if(e.data.type==='threshold')this.threshold=Math.max(0.001,Number(e.data.value)||0.025);
    if(e.data.type==='cooldown')this.cooldown=Math.max(0.012,Math.min(0.08,Number(e.data.value)||0.025));
@@ -22,22 +23,23 @@ class DrumOnsetProcessor extends AudioWorkletProcessor {
    const t=(currentFrame+i)/sampleRate,elapsed=t-this.last;
    const gate=Math.max(this.threshold*0.65,this.floor*3.5);
    if(elapsed>0.12 && level<gate)this.floor+=(level-this.floor)*this.noise;
-   if(!this.armed){
-    if(elapsed<0.012)this.peak=Math.max(this.peak,level);
-    if(elapsed>=0.012 && level<=Math.max(gate*0.75,this.peak*0.32)){
-     this.armed=true;this.valley=level;
-    }
+   // Track local valleys even when the previous hit has a long decay.
+   if(!this.armed && elapsed>=this.cooldown && level<=baseline*1.05){
+    this.armed=true;this.valley=level;
    }
    if(this.armed){
     this.valley=Math.min(this.valley,level);
-    const rise=Math.max(gate*0.22,this.valley*0.45);
-    if(elapsed>=this.cooldown && level>=gate &&
-       level-baseline>=gate*0.18 && level>=baseline*1.2 &&
+    // Allow the reference valley to recover slowly in sustained background sound.
+    this.valley+=(level-this.valley)*this.noise;
+    const rise=Math.max(gate*0.18,this.valley*0.22);
+    if(elapsed>=this.cooldown && level>=gate && level>this.previous &&
+       level-baseline>=gate*0.12 && level>=baseline*1.12 &&
        level-this.valley>=rise){
-     this.last=t;this.peak=level;this.armed=false;
+     this.last=t;this.armed=false;
      this.port.postMessage({type:'hit',time:t,level});
     }
    }
+   this.previous=level;
   }
   return true;
  }
