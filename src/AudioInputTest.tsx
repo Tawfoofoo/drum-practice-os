@@ -11,14 +11,33 @@ export default function AudioInputTest(){
  const [count,setCount]=useState(0);
  const [level,setLevel]=useState(0);
  const [error,setError]=useState('');
+ const calibration=useRef<{targets:number[];hits:number[]}|null>(null);
+ const timeout=useRef<number|undefined>(undefined);
+ const [calibrating,setCalibrating]=useState(false);
+ const [offset,setOffset]=useState(0);
+ const [report,setReport]=useState('');
+ function saveOffset(value:number){setOffset(value);localStorage.setItem('drum.offset.'+device,String(value));}
+ useEffect(()=>{setOffset(Number(localStorage.getItem('drum.offset.'+device))||0);},[device]);
+ function calibrate(){
+  const engine=input.current;if(!engine||state!=='running'||calibrating)return;
+  const clicks=engine.scheduleClicks(12,80);
+  const run={targets:clicks.slice(4),hits:[] as number[]};calibration.current=run;setCalibrating(true);setReport('Listen for 4 clicks, then hit on the next 8 clicks.');
+  timeout.current=window.setTimeout(()=>{
+   calibration.current=null;setCalibrating(false);
+   const errors=run.targets.map(t=>run.hits.filter(h=>Math.abs(h-t)<=250).sort((a,b)=>Math.abs(a-t)-Math.abs(b-t))[0]-t).filter(Number.isFinite).sort((a,b)=>a-b);
+   if(errors.length<6){setReport('Not enough matched hits. Retry with headphones.');return;}
+   const mid=Math.floor(errors.length/2),median=errors.length%2?errors[mid]:(errors[mid-1]+errors[mid])/2;
+   saveOffset(Math.round(median));setReport('Matched '+errors.length+'/8. Estimated combined offset: '+Math.round(median)+' ms. Includes player timing.');
+  },Math.max(0,clicks[11]-engine.currentTime)+400);
+ }
  async function refresh(){if(navigator.mediaDevices?.enumerateDevices)setDevices((await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'));}
- useEffect(()=>{void refresh().catch(()=>{});return()=>{active.current++;void input.current?.stop();};},[]);
- async function stop(){active.current++;setState('idle');await input.current?.stop();}
+ useEffect(()=>{void refresh().catch(()=>{});return()=>{active.current++;window.clearTimeout(timeout.current);void input.current?.stop();};},[]);
+ async function stop(){active.current++;window.clearTimeout(timeout.current);calibration.current=null;setCalibrating(false);setState('idle');await input.current?.stop();}
  async function start(){
   const token=++active.current;setState('starting');setError('');setCount(0);setLevel(0);
   const engine=input.current??(input.current=new DrumAudioInput());
   try{
-   await engine.start(device,(_time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);}},threshold);
+   await engine.start(device,(time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);calibration.current?.hits.push(time);}},threshold);
    if(token!==active.current)return;
    setState('running');await refresh();
   }catch(e){if(token===active.current){await stop();setError(e instanceof Error?e.message:String(e));}}
@@ -32,6 +51,12 @@ export default function AudioInputTest(){
  <button className="secondary" disabled={state==='idle'} onClick={()=>void stop()}>Stop Input</button>
  <button className="secondary" onClick={()=>{setCount(0);setLevel(0);}}>Reset Count</button>
  <p role="status">Detected hits: <strong>{count}</strong> · Last hit level: {level.toFixed(3)}</p>
+ <button className="secondary" disabled={calibrating} onClick={()=>{setThreshold(0.015);input.current?.setThreshold(0.015);}}>Mesh Head preset</button>
+ <h4>Latency Calibration (Experimental)</h4>
+ <p className="hint">Use headphones. Listen to 4 count-in clicks, then strike once per click for 8 beats at 80 BPM. Stop playback first.</p>
+ <button className="primary" disabled={state!=='running'||calibrating} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
+ <label>Combined timing offset (ms)<input type="number" min="-250" max="250" disabled={calibrating} value={offset} onChange={e=>saveOffset(Math.max(-250,Math.min(250,Number(e.target.value)||0)))}/></label>
+ <p role="status">{report}</p>
  {error&&<p role="alert">{error}</p>}
  </div>;
 }
