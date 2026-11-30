@@ -1,7 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import {DrumAudioInput} from './drumAudioInput';
 
-export default function AudioInputTest(){
+import {type MidiPattern} from './midi';
+import {matchTiming} from './timingDetection';
+export default function AudioInputTest({pattern}:{pattern:MidiPattern}){
  const input=useRef<DrumAudioInput|null>(null);
  const active=useRef(0);
  const [devices,setDevices]=useState<MediaDeviceInfo[]>([]);
@@ -16,6 +18,28 @@ export default function AudioInputTest(){
  const [calibrating,setCalibrating]=useState(false);
  const [offset,setOffset]=useState('0');
  const [report,setReport]=useState('');
+ const [bpm,setBpm]=useState(String(pattern.bpm||100));
+ const [practicing,setPracticing]=useState(false);
+ const [result,setResult]=useState<ReturnType<typeof matchTiming>|null>(null);
+ const practice=useRef<{hits:number[]}|null>(null);
+ function startPractice(){
+  const engine=input.current;if(!engine||state!=='running'||calibrating||practicing)return;
+  const tempo=Math.max(40,Math.min(300,Number(bpm)||100));setBpm(String(tempo));
+  const bar=pattern.ppq*pattern.numerator*4/pattern.denominator;
+  if(!pattern.notes.length||!Number.isFinite(bar)||bar<=0)return;
+  const bars=Math.max(1,Math.ceil((Math.max(...pattern.notes.map(n=>n.tick))+1)/bar));
+  const beats=pattern.denominator===8&&pattern.numerator>3&&pattern.numerator%3===0?pattern.numerator/3:pattern.numerator;
+  const unit=60000/tempo/pattern.ppq, interval=bar*unit/beats;
+  if((bars+1)*beats>2048){setError('Exercise too long for practice test');return;}
+  const clicks=engine.scheduleClicks((bars+1)*beats,60000/interval,beats);
+  const start=clicks[beats],end=start+bars*bar*unit, correction=Number(offset)||0;
+  const expected=pattern.notes.map(n=>start+n.tick*unit);
+  const run={hits:[] as number[]};practice.current=run;setPracticing(true);setResult(null);setError('');
+  timeout.current=window.setTimeout(()=>{
+   practice.current=null;setPracticing(false);
+   setResult(matchTiming(expected,run.hits.filter(h=>h-correction>=start-120&&h-correction<end+120),correction));
+  },Math.max(0,end-engine.currentTime)+500);
+ }
  function saveOffset(value:number){setOffset(String(value));localStorage.setItem('drum.offset.'+device,String(value));}
  useEffect(()=>{setOffset(String(Number(localStorage.getItem('drum.offset.'+device))||0));},[device]);
  function calibrate(){
@@ -32,12 +56,12 @@ export default function AudioInputTest(){
  }
  async function refresh(){if(navigator.mediaDevices?.enumerateDevices)setDevices((await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'));}
  useEffect(()=>{void refresh().catch(()=>{});return()=>{active.current++;window.clearTimeout(timeout.current);void input.current?.stop();};},[]);
- async function stop(){active.current++;window.clearTimeout(timeout.current);calibration.current=null;setCalibrating(false);setState('idle');await input.current?.stop();}
+ async function stop(){active.current++;window.clearTimeout(timeout.current);calibration.current=null;practice.current=null;setPracticing(false);setCalibrating(false);setState('idle');await input.current?.stop();}
  async function start(){
   const token=++active.current;setState('starting');setError('');setCount(0);setLevel(0);
   const engine=input.current??(input.current=new DrumAudioInput());
   try{
-   await engine.start(device,(time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);calibration.current?.hits.push(time);}},threshold);
+   await engine.start(device,(time,peak)=>{if(token===active.current){setCount(n=>n+1);setLevel(peak);calibration.current?.hits.push(time);practice.current?.hits.push(time);}},threshold);
    if(token!==active.current)return;
    setState('running');await refresh();
   }catch(e){if(token===active.current){await stop();setError(e instanceof Error?e.message:String(e));}}
@@ -46,17 +70,22 @@ export default function AudioInputTest(){
  <h3>Audio Input Test (Experimental)</h3>
  <p className="hint">ทดสอบเสียงกลองโดยหยุด Exercise Player ก่อน ระบบนับจังหวะรวม ไม่แยกชิ้นกลอง</p>
  <label>Audio Input<select value={device} disabled={state!=='idle'} onChange={e=>setDevice(e.target.value)}><option value="">System default</option>{devices.filter(d=>d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||'Audio input '+(i+1)}</option>)}</select></label>
- <label>Detection threshold: {threshold.toFixed(3)} (lower = more sensitive)<input type="range" min="0.005" max="0.15" step="0.005" value={threshold} onChange={e=>{const v=Number(e.target.value);setThreshold(v);input.current?.setThreshold(v);}}/></label>
+ <label>Detection threshold: {threshold.toFixed(3)} (lower = more sensitive)<input type="range" disabled={calibrating||practicing} min="0.005" max="0.15" step="0.005" value={threshold} onChange={e=>{const v=Number(e.target.value);setThreshold(v);input.current?.setThreshold(v);}}/></label>
  <button className="primary" disabled={state!=='idle'} onClick={()=>void start()}>{state==='starting'?'Connecting…':'Start Input'}</button>
  <button className="secondary" disabled={state==='idle'} onClick={()=>void stop()}>Stop Input</button>
  <button className="secondary" onClick={()=>{setCount(0);setLevel(0);}}>Reset Count</button>
  <p role="status">Detected hits: <strong>{count}</strong> · Last hit level: {level.toFixed(3)}</p>
- <button className="secondary" disabled={calibrating} onClick={()=>{setThreshold(0.015);input.current?.setThreshold(0.015);}}>Mesh Head preset</button>
+ <button className="secondary" disabled={calibrating||practicing} onClick={()=>{setThreshold(0.015);input.current?.setThreshold(0.015);}}>Mesh Head preset</button>
  <h4>Latency Calibration (Experimental)</h4>
  <p className="hint">Use headphones. Listen to 4 count-in clicks, then strike once per click for 8 beats at 80 BPM. Stop playback first.</p>
- <button className="primary" disabled={state!=='running'||calibrating} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
- <label>Combined timing offset (ms)<input type="text" inputMode="text" disabled={calibrating} value={offset} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^-?\d{0,3}$/.test(e.target.value))setOffset(e.target.value);}} onBlur={()=>saveOffset(Math.max(-250,Math.min(250,Number(offset)||0)))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
+ <button className="primary" disabled={state!=='running'||calibrating||practicing} onClick={calibrate}>{calibrating?'Calibrating…':'Start Calibration'}</button>
+ <label>Combined timing offset (ms)<input type="text" inputMode="text" disabled={calibrating||practicing} value={offset} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^-?\d{0,3}$/.test(e.target.value))setOffset(e.target.value);}} onBlur={()=>saveOffset(Math.max(-250,Math.min(250,Number(offset)||0)))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>
  <p role="status">{report}</p>
+ <h4>Practice Mode (Experimental)</h4>
+ <p className="hint">Use headphones. Stop Exercise Player. Listen for one bar, then play the MIDI pattern once with the click. Simultaneous notes count as one onset.</p>
+ <label>Practice BPM<input type="text" inputMode="numeric" disabled={practicing||calibrating} value={bpm} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}}/></label>
+ <button className="primary" disabled={state!=='running'||calibrating||practicing} onClick={startPractice}>{practicing?'Practicing…':'Start Practice'}</button>
+ {result&&<div role="status"><h4>Timing score: {result.accuracy}%</h4><p>Matched: {result.matched.length} · Missed: {result.missed} · Extra: {result.extra}</p><p>Mean absolute timing error: {result.averageError===null?'—':result.averageError.toFixed(1)+' ms'}</p><p>{(['Perfect','Good','Early','Late','Poor'] as const).map(g=>g+': '+result.matched.filter(h=>h.grade===g).length).join(' · ')}</p></div>}
  {error&&<p role="alert">{error}</p>}
  </div>;
 }
