@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot } from 'vexflow';
+import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, GraceNote, GraceNoteGroup, Annotation } from 'vexflow';
 import type { MidiPattern } from './midi';
 import { quantizeScore } from './notationEngine';
 
@@ -34,7 +34,15 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
     const notes=groups.flatMap(group=>{
      const ns=group.events.map(e=>{
       const n=new StaveNote({keys:e.pitches.length?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))]:['b/4'],duration:e.duration+(e.pitches.length?'':'r'),clef:'percussion',stem_direction:1});
-      if(onSelect&&e.sourceIndices?.length)targets.push({note:n,indices:e.sourceIndices,pitches:e.pitches});
+      const source=(e.sourceIndices??[]).map(i=>pattern.notes[i]);
+      const marksFor=new Set(source.flatMap(s=>s.articulation??[]));
+      if(marksFor.has('accent'))n.addModifier(new Articulation('a>'),0);
+      if(marksFor.has('marcato'))n.addModifier(new Articulation('a^'),0);
+      const sticking=[...new Set(source.map(s=>s.sticking).filter(Boolean))].join(' ');
+      if(sticking)n.addModifier(new Annotation(sticking).setVerticalJustification(Annotation.VerticalJustify.BOTTOM),0);
+      const grace=source.find(s=>s.articulation?.includes('flam')||s.articulation?.includes('drag'));
+      if(grace){const drag=grace.articulation?.includes('drag');const gs=Array.from({length:drag?2:1},()=>new GraceNote({keys:[keys[grace.pitch]??'c/5'],duration:drag?'16':'8',slash:!drag,clef:'percussion'}));const group=new GraceNoteGroup(gs,true);if(drag)group.beamNotes();n.addModifier(group,0);}
+      if(e.sourceIndices?.length)targets.push({note:n,indices:e.sourceIndices,pitches:e.pitches});
       if(e.pitches.includes(46)||e.pitches.includes(52)) marks.push({note:n,open:e.pitches.includes(46),chinaIndex:e.pitches.includes(52)?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))].indexOf('c/6/x'):-1});
       if(e.pitches.includes(52)) n.setStemLength(26);
       for(let i=0;i<e.dots;i++)Dot.buildAndAttach([n],{all:true});
@@ -53,6 +61,12 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
     tuplets.forEach(t=>t.setContext(context).draw());
     const svg=el.querySelector('svg');
     const circle=(cx:number,cy:number,r:number)=>{if(!svg)return;const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',String(cx));c.setAttribute('cy',String(cy));c.setAttribute('r',String(r));c.setAttribute('fill','none');c.setAttribute('stroke','#202020');c.setAttribute('stroke-width','1');svg.appendChild(c);};
+    if(svg){
+     for(const target of targets){
+      const mapped=[...new Set(target.pitches.map(p=>keys[p]??'c/5'))];
+      mapped.forEach((key,i)=>{if(!target.indices.some(j=>(keys[pattern.notes[j].pitch]??'c/5')===key&&pattern.notes[j].articulation?.includes('ghost')))return;const y=target.note.getYs()[i],x=target.note.getAbsoluteX()+5;if(!Number.isFinite(y))return;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',`M${x-9} ${y-7} Q${x-14} ${y} ${x-9} ${y+7} M${x+9} ${y-7} Q${x+14} ${y} ${x+9} ${y+7}`);path.setAttribute('fill','none');path.setAttribute('stroke','#202020');path.setAttribute('pointer-events','none');svg.appendChild(path);});
+     }
+    }
     if(svg&&onSelect){
      for(const target of targets){
       const mapped=[...new Set(target.pitches.map(p=>keys[p]??'c/5'))];
