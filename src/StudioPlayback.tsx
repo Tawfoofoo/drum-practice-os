@@ -14,7 +14,7 @@ export default function StudioPlayback({pattern,start,span,onBar}:{pattern:MidiP
  async function play(){
  stop();setError('');const token=generation.current;const p=player.current??(player.current=new SamplePlayer());setPlaying(true);
  try{
- const from=start,ms=meters(pattern),last=Math.max(from+span,...pattern.notes.map(n=>n.tick+1));
+ const from=start,ms=meters(pattern),last=pattern.notes.reduce((max,n)=>Math.max(max,n.tick+1),from+span);
  const end=whole?last:from+span;
  const notes=pattern.notes.filter(n=>n.tick>=from&&n.tick<end).sort((a,b)=>a.tick-b.tick);
  const missing=[...new Set(notes.filter(n=>!SAMPLE_MAP[n.pitch]).map(n=>n.pitch))];if(missing.length)throw Error('Unsupported sample notes: '+missing.join(', '));
