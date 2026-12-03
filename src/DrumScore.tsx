@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, GraceNote, GraceNoteGroup, Annotation } from 'vexflow';
-import type { MidiPattern } from './midi';
+import type { MidiPattern, DrumNote } from './midi';
 import { quantizeScore } from './notationEngine';
 
+type AnnotatedNote=DrumNote & {highlight?:string;highlightOpacity?:number;scoreText?:string;dynamic?:string};
 const keys: Record<number,string> = {
 35:'f/4',36:'f/4',37:'c/5/x',38:'c/5',39:'c/5/x',40:'c/5',
 41:'a/4',43:'b/4',45:'d/5',47:'d/5',48:'e/5',50:'f/5',
@@ -34,7 +35,9 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
     const notes=groups.flatMap(group=>{
      const ns=group.events.map(e=>{
       const n=new StaveNote({keys:e.pitches.length?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))]:['b/4'],duration:e.duration+(e.pitches.length?'':'r'),clef:'percussion',stem_direction:1});
-      const source=(e.sourceIndices??[]).map(i=>pattern.notes[i]);
+      const source=(e.sourceIndices??[]).map(i=>pattern.notes[i] as AnnotatedNote);
+      const text=[...new Set(source.map(s=>s.scoreText).filter(Boolean))].join(' / ');if(text)n.addModifier(new Annotation(text).setVerticalJustification(Annotation.VerticalJustify.TOP),0);
+      const dynamic=[...new Set(source.map(s=>s.dynamic).filter(Boolean))].join(' ');if(dynamic)n.addModifier(new Annotation(dynamic).setVerticalJustification(Annotation.VerticalJustify.BOTTOM),0);
       const marksFor=new Set(source.flatMap(s=>s.articulation??[]));
       if(marksFor.has('accent'))n.addModifier(new Articulation('a>'),0);
       if(marksFor.has('marcato'))n.addModifier(new Articulation('a^'),0);
@@ -73,6 +76,8 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
       mapped.forEach((key,i)=>{
        const indices=target.indices.filter(j=>(keys[pattern.notes[j].pitch]??'c/5')===key);
        const y=target.note.getYs()[i];if(!Number.isFinite(y)||!indices.length)return;
+       const marked=indices.map(j=>pattern.notes[j] as AnnotatedNote).find(n=>n.highlight);
+       if(marked?.highlight){const h=document.createElementNS('http://www.w3.org/2000/svg','rect');h.setAttribute('x',String(target.note.getAbsoluteX()-7));h.setAttribute('y',String(y-9));h.setAttribute('width','26');h.setAttribute('height','18');h.setAttribute('rx','4');h.setAttribute('fill',marked.highlight);h.setAttribute('opacity',String(marked.highlightOpacity??0.48));h.setAttribute('pointer-events','none');svg.insertBefore(h,svg.firstChild);}
        const hit=document.createElementNS('http://www.w3.org/2000/svg','rect');
        hit.setAttribute('x',String(target.note.getAbsoluteX()-5));hit.setAttribute('y',String(y-5));
        hit.setAttribute('width','22');hit.setAttribute('height','10');hit.setAttribute('rx','3');
