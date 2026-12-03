@@ -2,15 +2,14 @@ import type { MidiPattern } from './midi';
 
 export type ScoreEvent = { pitches: number[]; duration: string; dots: number; sourceIndices?: number[] };
 export type BeatGroup = { events: ScoreEvent[]; tuplet: number };
-export function quantizeScore(pattern: MidiPattern): BeatGroup[][] {
+export function quantizeScore(pattern: MidiPattern & {scoreBarCount?:number}): BeatGroup[][] {
   const compound = pattern.denominator === 8 && pattern.numerator > 3 && pattern.numerator % 3 === 0;
   const beat = pattern.ppq * 4 / pattern.denominator * (compound ? 3 : 1);
   const count = pattern.numerator / (compound ? 3 : 1);
   const bar = beat * count;
-  const first = Math.min(...pattern.notes.map(n => n.tick));
-  const origin = Number.isFinite(first) ? Math.floor(first / bar) * bar : 0;
+  const origin = 0;
   const last = pattern.notes.reduce((m,n)=>Math.max(m,n.tick-origin),0);
-  const bars = Math.min(16,Math.floor(last/bar)+1);
+  const bars = Math.max(1,pattern.scoreBarCount??0,Math.floor(last/bar)+1);
   return Array.from({length:bars},(_,b)=>Array.from({length:count},(_,i)=>{
     const start=origin+b*bar+i*beat;
     const hits=pattern.notes.filter(n=>n.tick>=start && n.tick<start+beat);
