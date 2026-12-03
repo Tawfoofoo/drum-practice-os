@@ -16,26 +16,41 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
  const [error,setError]=useState('');
  const [includeHighlights,setIncludeHighlights]=useState(true);
  const [includeText,setIncludeText]=useState(true);
+ const [barsPerLine,setBarsPerLine]=useState(2);
+ const [margin,setMargin]=useState(12);
+ const [showPreview,setShowPreview]=useState(false);
+ const [pages,setPages]=useState<string[]>([]);
  const [paper,setPaper]=useState('A4');
  const [orientation,setOrientation]=useState('portrait');
- function scoreSvg(){const original=host.current?.querySelector('svg');if(!original)throw Error('Score unavailable');const svg=original.cloneNode(true) as SVGSVGElement;svg.querySelectorAll('[aria-label="Select drum note"]').forEach(n=>n.remove());if(!includeHighlights)svg.querySelectorAll('[data-score-highlight]').forEach(n=>n.remove());if(!includeText)svg.querySelectorAll('[data-score-text]').forEach(n=>n.remove());svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const w=Number(svg.getAttribute('width'))||960,h=Number(svg.getAttribute('height'))||180;svg.setAttribute('viewBox','0 0 '+w+' '+h);const bg=document.createElementNS('http://www.w3.org/2000/svg','rect');bg.setAttribute('width',String(w));bg.setAttribute('height',String(h));bg.setAttribute('fill','white');svg.insertBefore(bg,svg.firstChild);return {svg,w,h};}
+ function scoreSvg(){const original=host.current?.querySelector('svg');if(!original)throw Error('Score unavailable');const svg=original.cloneNode(true) as SVGSVGElement;svg.querySelectorAll('[aria-label="Select drum note"]').forEach(n=>n.remove());if(!includeHighlights)svg.querySelectorAll('[data-score-highlight]').forEach(n=>n.remove());if(!includeText)svg.querySelectorAll('[data-score-text]').forEach(n=>n.remove());svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const w=parseFloat(svg.getAttribute('width')||'')||960,h=parseFloat(svg.getAttribute('height')||'')||180;svg.setAttribute('viewBox','0 0 '+w+' '+h);const bg=document.createElementNS('http://www.w3.org/2000/svg','rect');bg.setAttribute('width',String(w));bg.setAttribute('height',String(h));bg.setAttribute('fill','white');svg.insertBefore(bg,svg.firstChild);return {svg,w,h};}
  function saveBlob(blob:Blob,ext:string){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(pattern.name||'drum-score')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);}
  async function exportScore(kind:'svg'|'png'|'pdf'){try{const {svg,w,h}=scoreSvg();const xml=new XMLSerializer().serializeToString(svg);const blob=new Blob([xml],{type:'image/svg+xml;charset=utf-8'});if(kind==='svg'){saveBlob(blob,'svg');return;}if(kind==='png'){const url=URL.createObjectURL(blob);try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');const scale=Math.min(2,8192/w,8192/h);canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');ctx.drawImage(image,0,0,canvas.width,canvas.height);const png=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw Error('PNG unavailable');saveBlob(png,'png');}finally{URL.revokeObjectURL(url);}return;}
- const win=window.open('','_blank');if(!win)throw Error('Allow pop-ups to print or save PDF');const doc=win.document;doc.title=pattern.name;const style=doc.createElement('style');style.textContent='@page {size:'+paper+' '+orientation+';margin:12mm} body{margin:0;color:black;background:white} svg{display:block;width:100%;height:auto} .system{break-inside:avoid;page-break-inside:avoid}';doc.head.appendChild(style);const heading=doc.createElement('h2');heading.textContent=pattern.name+' · '+pattern.bpm+' BPM';doc.body.appendChild(heading);for(let y=0;y<h;y+=180){const row=svg.cloneNode(true) as SVGSVGElement;row.setAttribute('viewBox','0 '+y+' '+w+' '+Math.min(180,h-y));row.setAttribute('height',String(Math.min(180,h-y)));const section=doc.createElement('div');section.className='system';section.appendChild(doc.importNode(row,true));doc.body.appendChild(section);}win.focus();win.print();
+ const win=window.open('','_blank');if(!win)throw Error('Allow pop-ups to print or save PDF');const doc=win.document;doc.title=pattern.name;const style=doc.createElement('style');style.textContent='@page {size:'+paper+' '+orientation+';margin:0} body{margin:0;background:white} .score-page{break-after:page;page-break-after:always} .score-page:last-child{break-after:auto;page-break-after:auto} svg{display:block;width:100%;height:auto}';doc.head.appendChild(style);for(const xml of makePages()){const section=doc.createElement('div');section.className='score-page';section.innerHTML=xml;doc.body.appendChild(section);}win.focus();win.print();
  }catch(e){setError(String(e));}}
+ function makePages(){
+ const {svg,w,h}=scoreSvg();const a=paper==='A3'?[297,420]:[210,297];const [pw,ph]=orientation==='landscape'?[a[1],a[0]]:a;
+ const scale=(pw-2*margin)/w;const rows=Math.max(1,Math.floor((ph-2*margin-20)/(180*scale)));const count=Math.ceil(h/(rows*180));const result:string[]=[];
+ for(let i=0;i<count;i++){const ns='http://www.w3.org/2000/svg';const page=document.createElementNS(ns,'svg');page.setAttribute('xmlns',ns);page.setAttribute('width',pw+'mm');page.setAttribute('height',ph+'mm');page.setAttribute('viewBox','0 0 '+pw+' '+ph);const bg=document.createElementNS(ns,'rect');bg.setAttribute('width',String(pw));bg.setAttribute('height',String(ph));bg.setAttribute('fill','white');page.appendChild(bg);
+ const label=(value:string,x:number,y:number,size:number,anchor='start')=>{const t=document.createElementNS(ns,'text');t.setAttribute('x',String(x));t.setAttribute('y',String(y));t.setAttribute('font-size',String(size));t.setAttribute('font-family','Arial, sans-serif');t.setAttribute('fill','#202020');t.setAttribute('text-anchor',anchor);t.textContent=value;page.appendChild(t);};
+ label(pattern.name,margin,margin+5,5);label(pattern.bpm+' BPM',pw-margin,margin+5,3,'end');label((i+1)+' / '+count,pw/2,ph-margin,3,'middle');
+ const row=svg.cloneNode(true) as SVGSVGElement;const y=i*rows*180;const height=Math.min(rows*180,h-y);row.setAttribute('x',String(margin));row.setAttribute('y',String(margin+10));row.setAttribute('width',String(pw-2*margin));row.setAttribute('height',String(height*scale));row.setAttribute('viewBox','0 '+y+' '+w+' '+height);row.setAttribute('overflow','hidden');page.appendChild(row);result.push(new XMLSerializer().serializeToString(page));}
+ return result;
+ }
+ function preview(){try{setPages(makePages());setShowPreview(true);}catch(e){setError(String(e));}}
+ useEffect(()=>{setShowPreview(false);setPages([]);},[pattern,paper,orientation,margin,barsPerLine,includeHighlights,includeText]);
  useEffect(()=>{
   const el=host.current;if(!el)return;
   el.replaceChildren();setError('');
   try{
    const bars=quantizeScore(pattern);
-   const width=960, rowHeight=180;
+   const width=Math.max(960,barsPerLine*320), rowHeight=180,barWidth=(width-20)/barsPerLine;
    const renderer=new Renderer(el,Renderer.Backends.SVG);
-   renderer.resize(width,Math.ceil(bars.length/2)*rowHeight);
+   renderer.resize(width,Math.max(1,Math.ceil(bars.length/barsPerLine))*rowHeight);
    const context=renderer.getContext();
    bars.forEach((groups,b)=>{
-    const x=10+(b%2)*470,y=Math.floor(b/2)*rowHeight+25;
-    const stave=new Stave(x,y,470);
-    if(b%2===0)stave.addClef('percussion');
+    const x=10+(b%barsPerLine)*barWidth,y=Math.floor(b/barsPerLine)*rowHeight+25;
+    const stave=new Stave(x,y,barWidth);
+    if(b%barsPerLine===0)stave.addClef('percussion');
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
     stave.setContext(context).draw();
     const targets:{note:StaveNote;indices:number[];pitches:number[]}[]=[];
@@ -80,7 +95,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
       mapped.forEach((key,i)=>{if(!target.indices.some(j=>(keys[pattern.notes[j].pitch]??'c/5')===key&&pattern.notes[j].articulation?.includes('ghost')))return;const y=target.note.getYs()[i],x=target.note.getAbsoluteX()+5;if(!Number.isFinite(y))return;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',`M${x-9} ${y-7} Q${x-14} ${y} ${x-9} ${y+7} M${x+9} ${y-7} Q${x+14} ${y} ${x+9} ${y+7}`);path.setAttribute('fill','none');path.setAttribute('stroke','#202020');path.setAttribute('pointer-events','none');svg.appendChild(path);});
      }
     }
-    if(svg&&onSelect){
+    if(svg){
      const bands:{x:number;y:number;color:string;opacity:number}[]=[];
      for(const target of targets){
       const mapped=[...new Set(target.pitches.map(p=>keys[p]??'c/5'))];
@@ -89,6 +104,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
        const y=target.note.getYs()[i];if(!Number.isFinite(y)||!indices.length)return;
        const marked=indices.map(j=>pattern.notes[j] as AnnotatedNote).find(n=>n.highlight);
        if(marked?.highlight)bands.push({x:target.note.getAbsoluteX()+5,y,color:marked.highlight,opacity:marked.highlightOpacity??0.48});
+       if(!onSelect)return;
        const hit=document.createElementNS('http://www.w3.org/2000/svg','rect');
        hit.setAttribute('x',String(target.note.getAbsoluteX()-5));hit.setAttribute('y',String(y-5));
        hit.setAttribute('width','22');hit.setAttribute('height','10');hit.setAttribute('rx','3');
@@ -112,6 +128,6 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
    });
   }catch(e){el.replaceChildren();setError(e instanceof Error?e.message:String(e));}
   return ()=>{el.replaceChildren();};
- },[pattern,onSelect,selectedIndex]);
- return <><div className="studio-tools"><strong>Export Score (visible bars)</strong><select aria-label="Paper size" value={paper} onChange={e=>setPaper(e.target.value)}><option>A4</option><option>A3</option></select><select aria-label="Orientation" value={orientation} onChange={e=>setOrientation(e.target.value)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select><label><input type="checkbox" checked={includeHighlights} onChange={e=>setIncludeHighlights(e.target.checked)}/> Highlights</label><label><input type="checkbox" checked={includeText} onChange={e=>setIncludeText(e.target.checked)}/> Text</label><button onClick={()=>void exportScore('pdf')}>Print / PDF</button><button onClick={()=>void exportScore('png')}>PNG</button><button onClick={()=>void exportScore('svg')}>SVG</button></div><div style={{overflowX:'auto',maxWidth:'100%'}}><div ref={host} style={{background:'#fff',color:'#202020',minWidth:960}}/>{error&&<p role="alert">Score preview: {error}</p>}</div></>;
+ },[pattern,onSelect,selectedIndex,barsPerLine]);
+ return <><div className="studio-tools"><strong>Score Layout & Export</strong><select aria-label="Paper size" value={paper} onChange={e=>setPaper(e.target.value)}><option>A4</option><option>A3</option></select><select aria-label="Orientation" value={orientation} onChange={e=>setOrientation(e.target.value)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select><label><input type="checkbox" checked={includeHighlights} onChange={e=>setIncludeHighlights(e.target.checked)}/> Highlights</label><label><input type="checkbox" checked={includeText} onChange={e=>setIncludeText(e.target.checked)}/> Text</label><label>Bars / line <select value={barsPerLine} onChange={e=>setBarsPerLine(Number(e.target.value))}>{[1,2,3,4,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Margin <select value={margin} onChange={e=>setMargin(Number(e.target.value))}>{[8,12,16,20].map(n=><option key={n} value={n}>{n} mm</option>)}</select></label><button onClick={preview}>Export Preview</button><button onClick={()=>void exportScore('pdf')}>Print / PDF</button><button onClick={()=>void exportScore('png')}>PNG</button><button onClick={()=>void exportScore('svg')}>SVG</button></div>{showPreview&&<section className="panel"><div className="studio-tools"><strong>Print preview · {pages.length} pages</strong><button onClick={()=>setShowPreview(false)}>Close</button></div>{pages.map((xml,i)=><div key={i} style={{background:'#fff',border:'1px solid #ccc',margin:'12px auto',maxWidth:orientation==='landscape'?1000:700}}><img alt={'Print page '+(i+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml)} style={{width:'100%',display:'block'}}/></div>)}</section>}<div style={{overflowX:'auto',maxWidth:'100%'}}><div ref={host} style={{background:'#fff',color:'#202020',minWidth:960}}/>{error&&<p role="alert">Score preview: {error}</p>}</div></>;
 }
