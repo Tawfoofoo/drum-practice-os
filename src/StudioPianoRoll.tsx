@@ -1,21 +1,22 @@
 import {useRef,useState} from 'react';
 import {drumName,type DrumNote} from './midi';
 type Item={n:DrumNote;i:number};
-type Props={items:Item[];pitches:number[];start:number;span:number;step:number;selected:number;onSelect:(i:number)=>void;onMove:(i:number,tick:number,pitch:number)=>void;onAdd:(tick:number,pitch:number)=>void;onDelete?:(i:number)=>void;group?:number[];onGroup?:(ids:number[])=>void};
-export default function StudioPianoRoll({items,pitches,start,span,step,selected,onSelect,onMove,onAdd,onDelete,group=[],onGroup}:Props){
+type Props={items:Item[];pitches:number[];start:number;span:number;step:number;selected:number;onSelect:(i:number)=>void;onMove:(i:number,tick:number,pitch:number)=>void;onAdd:(tick:number,pitch:number)=>void;onDelete?:(i:number)=>void;barLines?:{tick:number;label:string}[];group?:number[];onGroup?:(ids:number[])=>void};
+export default function StudioPianoRoll({items,pitches,start,span,step,selected,onSelect,onMove,onAdd,onDelete,barLines=[],group=[],onGroup}:Props){
  const lanes=[...new Set([...pitches,...items.map(x=>x.n.pitch)])].reverse();
  const [zoom,setZoom]=useState(1);
  const [draw,setDraw]=useState(false);
  const [lasso,setLasso]=useState(false);const points=useRef<{x:number;y:number}[]>([]);const [outline,setOutline]=useState<{x:number;y:number}[]>([]);
  const drag=useRef<{i:number;x:number;y:number;tick:number;row:number;width:number}|null>(null);
  const [preview,setPreview]=useState<{i:number;tick:number;row:number}|null>(null);
- const width=640*zoom,rowH=32;
+ const width=640*zoom*Math.max(1,barLines.length),rowH=32;
  const snap=(t:number)=>Math.round(start+Math.max(0,Math.min(span-1,Math.round((t-start)/step)*step)));
  return <div style={{background:'#292E36',color:'#FAF9F5',borderRadius:8,padding:8}}>
  <div className="studio-tools"><button aria-pressed={!draw&&!lasso} onClick={()=>{setDraw(false);setLasso(false);}}>Select / Move</button><button aria-pressed={draw} onClick={()=>{setDraw(true);setLasso(false);}}>Draw +</button><button aria-pressed={lasso} onClick={()=>{setLasso(true);setDraw(false);}}>Lasso</button><button onClick={()=>setZoom(z=>Math.max(1,z-.5))}>Zoom −</button><button onClick={()=>setZoom(z=>Math.min(4,z+.5))}>Zoom +</button></div>
  <div style={{overflow:'auto',maxHeight:440}}><div style={{display:'flex',minWidth:width+112}}>
  <div style={{width:112,flexShrink:0,position:'sticky',left:0,zIndex:2,background:'#292E36'}}>{lanes.map(p=><div key={p} style={{height:rowH,boxSizing:'border-box',padding:'6px 4px',fontSize:12,borderBottom:'1px solid #454B54'}}>{drumName(p)}</div>)}</div>
  <div style={{position:'relative',width,height:lanes.length*rowH,flexShrink:0,touchAction:lasso?'none':'auto'}} onPointerDown={e=>{if(lasso){const b=e.currentTarget.getBoundingClientRect();points.current=[{x:e.clientX-b.left,y:e.clientY-b.top}];setOutline(points.current);e.currentTarget.setPointerCapture(e.pointerId);return;}if(!draw||e.pointerType==='touch'||e.target!==e.currentTarget)return;const b=e.currentTarget.getBoundingClientRect();const row=Math.floor((e.clientY-b.top)/rowH);if(lanes[row]!==undefined)onAdd(snap(start+(e.clientX-b.left)/b.width*span),lanes[row]);}} onPointerMove={e=>{if(!lasso||!points.current.length)return;const b=e.currentTarget.getBoundingClientRect();points.current=[...points.current,{x:e.clientX-b.left,y:e.clientY-b.top}];setOutline(points.current);}} onPointerCancel={()=>{points.current=[];setOutline([]);}} onPointerUp={()=>{if(!lasso)return;const poly=points.current;points.current=[];setOutline([]);if(poly.length<3)return;onGroup?.(items.filter(({n})=>{const x=(n.tick-start)/span*width+6,y=lanes.indexOf(n.pitch)*rowH+16;let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;}return inside;}).map(x=>x.i));}}> 
+ {barLines.map(b=><div key={b.tick} style={{position:'absolute',left:(b.tick-start)/span*100+'%',top:0,bottom:0,borderLeft:'2px solid #FFAA66',pointerEvents:'none',zIndex:3}}><span style={{background:'#292E36',fontSize:11,padding:3,color:'#FFAA66'}}>{b.label}</span></div>)}
  {outline.length>0&&<svg style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none',zIndex:5}}><polygon points={outline.map(p=>p.x+','+p.y).join(' ')} fill='#FFAA6633' stroke='#FFAA66' strokeDasharray='5 3'/></svg>}
  {lanes.map((p,i)=><div key={p} style={{position:'absolute',top:i*rowH,left:0,right:0,height:rowH,background:i%2?'#242931':'#303640',borderBottom:'1px solid #454B54',pointerEvents:'none'}}/>)}
  {Array.from({length:Math.min(256,Math.ceil(span/step))},(_,i)=><div key={i} style={{position:'absolute',left:i*step/span*100+'%',top:0,bottom:0,borderLeft:'1px solid #505862',pointerEvents:'none'}}/>)}
