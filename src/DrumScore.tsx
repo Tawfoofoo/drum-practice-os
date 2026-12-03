@@ -18,6 +18,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
  const [includeText,setIncludeText]=useState(true);
  const [barsPerLine,setBarsPerLine]=useState(2);
  const [autoLayout,setAutoLayout]=useState(false);
+ const [scoreMode,setScoreMode]=useState<'full'|'compact'>('full');
  const [staffScale,setStaffScale]=useState(100);
  const [author,setAuthor]=useState('');
  const effectiveBars=autoLayout?Math.max(1,Math.min(6,Math.floor(64/Math.max(10,...quantizeScore(pattern).map(bar=>bar.reduce((sum,g)=>sum+g.events.length,0)))))):barsPerLine;
@@ -42,12 +43,21 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
  return result;
  }
  function preview(){try{setPages(makePages());setShowPreview(true);}catch(e){setError(String(e));}}
- useEffect(()=>{setShowPreview(false);setPages([]);},[pattern,paper,orientation,margin,barsPerLine,autoLayout,staffScale,author,includeHighlights,includeText]);
+ useEffect(()=>{setShowPreview(false);setPages([]);},[pattern,paper,orientation,margin,barsPerLine,autoLayout,staffScale,author,includeHighlights,includeText,scoreMode]);
  useEffect(()=>{
   const el=host.current;if(!el)return;
   el.replaceChildren();setError('');
   try{
-   const bars=quantizeScore(pattern);
+   const originalBars=quantizeScore(pattern);
+   const signature=(groups:typeof originalBars[number])=>JSON.stringify(groups.map(g=>[g.tuplet,g.events.map(e=>[e.duration,e.dots,[...e.pitches].sort((a,b)=>a-b),(e.sourceIndices??[]).map(i=>{const n=pattern.notes[i] as AnnotatedNote;const {tick,...rest}=n;return rest;})])]));
+   const entries:{groups:typeof originalBars[number];first:number;count:number}[]=[];
+   for(const [i,groups] of originalBars.entries()){
+    const previous=entries[entries.length-1];
+    const annotated=groups.some(g=>g.events.some(e=>(e.sourceIndices??[]).some(j=>{const n=pattern.notes[j] as AnnotatedNote;return n.highlight||n.scoreText||n.dynamic;})));
+    if(scoreMode==='compact'&&!annotated&&previous&&signature(previous.groups)===signature(groups))previous.count++;
+    else entries.push({groups,first:i,count:1});
+   }
+   const bars=entries.map(e=>e.groups);
    const width=Math.max(480,Math.round(Math.max(960,effectiveBars*320)*100/staffScale)), rowHeight=180,barWidth=(width-20)/effectiveBars;
    const renderer=new Renderer(el,Renderer.Backends.SVG);
    renderer.resize(width,Math.max(1,Math.ceil(bars.length/effectiveBars))*rowHeight);
@@ -58,6 +68,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
     if(b%effectiveBars===0)stave.addClef('percussion');
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
     stave.setContext(context).draw();
+    const entry=entries[b];const barLabel=document.createElementNS('http://www.w3.org/2000/svg','text');barLabel.setAttribute('x',String(x+8));barLabel.setAttribute('y',String(y-8));barLabel.setAttribute('font-size','12');barLabel.setAttribute('fill','#202020');barLabel.textContent=entry.count>1?(entry.first+1)+'–'+(entry.first+entry.count)+' · Play ×'+entry.count:String(entry.first+1);el.querySelector('svg')?.appendChild(barLabel);
     const targets:{note:StaveNote;indices:number[];pitches:number[]}[]=[];
     const beams:Beam[]=[],tuplets:Tuplet[]=[];
     const marks:{note:StaveNote;open:boolean;chinaIndex:number}[]=[];
@@ -133,6 +144,6 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
    });
   }catch(e){el.replaceChildren();setError(e instanceof Error?e.message:String(e));}
   return ()=>{el.replaceChildren();};
- },[pattern,onSelect,selectedIndex,effectiveBars,staffScale]);
- return <><div className="studio-tools"><strong>Score Layout & Export</strong><select aria-label="Paper size" value={paper} onChange={e=>setPaper(e.target.value)}><option>A4</option><option>A3</option></select><select aria-label="Orientation" value={orientation} onChange={e=>setOrientation(e.target.value)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select><label><input type="checkbox" checked={includeHighlights} onChange={e=>setIncludeHighlights(e.target.checked)}/> Highlights</label><label><input type="checkbox" checked={includeText} onChange={e=>setIncludeText(e.target.checked)}/> Text</label><label>Preset <select defaultValue="" onChange={e=>{preset(e.target.value);e.target.value='';}}><option value="">Custom</option><option value="teaching">Teaching Sheet</option><option value="transcription">Song Transcription</option><option value="live">Live Chart</option></select></label><label><input type="checkbox" checked={autoLayout} onChange={e=>setAutoLayout(e.target.checked)}/> Auto density ({effectiveBars} bars)</label><label>Staff size <select value={staffScale} onChange={e=>setStaffScale(Number(e.target.value))}>{[85,100,115,130].map(n=><option key={n} value={n}>{n}%</option>)}</select></label><label>Author <input value={author} onChange={e=>setAuthor(e.target.value)} placeholder="Optional"/></label><label>Bars / line <select disabled={autoLayout} value={barsPerLine} onChange={e=>setBarsPerLine(Number(e.target.value))}>{[1,2,3,4,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Margin <select value={margin} onChange={e=>setMargin(Number(e.target.value))}>{[8,12,16,20].map(n=><option key={n} value={n}>{n} mm</option>)}</select></label><button onClick={preview}>Export Preview</button><button onClick={()=>void exportScore('pdf')}>Print / PDF</button><button onClick={()=>void exportScore('png')}>PNG</button><button onClick={()=>void exportScore('svg')}>SVG</button></div>{showPreview&&<section className="panel"><div className="studio-tools"><strong>Print preview · {pages.length} pages</strong><button onClick={()=>setShowPreview(false)}>Close</button></div>{pages.map((xml,i)=><div key={i} style={{background:'#fff',border:'1px solid #ccc',margin:'12px auto',maxWidth:orientation==='landscape'?1000:700}}><img alt={'Print page '+(i+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml)} style={{width:'100%',display:'block'}}/></div>)}</section>}<div style={{overflowX:'auto',maxWidth:'100%'}}><div ref={host} style={{background:'#fff',color:'#202020',minWidth:960}}/>{error&&<p role="alert">Score preview: {error}</p>}</div></>;
+ },[pattern,onSelect,selectedIndex,effectiveBars,staffScale,scoreMode]);
+ return <><div className="studio-tools"><strong>Score Layout & Export</strong><select aria-label="Paper size" value={paper} onChange={e=>setPaper(e.target.value)}><option>A4</option><option>A3</option></select><select aria-label="Orientation" value={orientation} onChange={e=>setOrientation(e.target.value)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select><label><input type="checkbox" checked={includeHighlights} onChange={e=>setIncludeHighlights(e.target.checked)}/> Highlights</label><label><input type="checkbox" checked={includeText} onChange={e=>setIncludeText(e.target.checked)}/> Text</label><label>Score <select value={scoreMode} onChange={e=>setScoreMode(e.target.value==='compact'?'compact':'full')}><option value="full">Full Score</option><option value="compact">Exact Compact</option></select></label><label>Preset <select defaultValue="" onChange={e=>{preset(e.target.value);e.target.value='';}}><option value="">Custom</option><option value="teaching">Teaching Sheet</option><option value="transcription">Song Transcription</option><option value="live">Live Chart</option></select></label><label><input type="checkbox" checked={autoLayout} onChange={e=>setAutoLayout(e.target.checked)}/> Auto density ({effectiveBars} bars)</label><label>Staff size <select value={staffScale} onChange={e=>setStaffScale(Number(e.target.value))}>{[85,100,115,130].map(n=><option key={n} value={n}>{n}%</option>)}</select></label><label>Author <input value={author} onChange={e=>setAuthor(e.target.value)} placeholder="Optional"/></label><label>Bars / line <select disabled={autoLayout} value={barsPerLine} onChange={e=>setBarsPerLine(Number(e.target.value))}>{[1,2,3,4,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Margin <select value={margin} onChange={e=>setMargin(Number(e.target.value))}>{[8,12,16,20].map(n=><option key={n} value={n}>{n} mm</option>)}</select></label><button onClick={preview}>Export Preview</button><button onClick={()=>void exportScore('pdf')}>Print / PDF</button><button onClick={()=>void exportScore('png')}>PNG</button><button onClick={()=>void exportScore('svg')}>SVG</button></div>{showPreview&&<section className="panel"><div className="studio-tools"><strong>Print preview · {pages.length} pages</strong><button onClick={()=>setShowPreview(false)}>Close</button></div>{pages.map((xml,i)=><div key={i} style={{background:'#fff',border:'1px solid #ccc',margin:'12px auto',maxWidth:orientation==='landscape'?1000:700}}><img alt={'Print page '+(i+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml)} style={{width:'100%',display:'block'}}/></div>)}</section>}<div style={{overflowX:'auto',maxWidth:'100%'}}><div ref={host} style={{background:'#fff',color:'#202020',minWidth:960}}/>{error&&<p role="alert">Score preview: {error}</p>}</div></>;
 }
