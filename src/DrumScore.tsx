@@ -11,7 +11,7 @@ const keys: Record<number,string> = {
 52:'c/6/x',53:'f/5/d',55:'c/6/x',57:'b/5/x',59:'f/5/x'
 };
 
-export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:MidiPattern;onSelect?:(index:number)=>void;selectedIndex?:number}){
+export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:MidiPattern & {scoreBarCount?:number;scoreBarOffset?:number;studioMarkers?:{tick:number;name:string}[]};onSelect?:(index:number)=>void;selectedIndex?:number}){
  const host=useRef<HTMLDivElement>(null);
  const [error,setError]=useState('');
  const [includeHighlights,setIncludeHighlights]=useState(true);
@@ -50,12 +50,14 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
   try{
    const originalBars=quantizeScore(pattern);
    const signature=(groups:typeof originalBars[number])=>JSON.stringify(groups.map(g=>[g.tuplet,g.events.map(e=>[e.duration,e.dots,[...e.pitches].sort((a,b)=>a-b),(e.sourceIndices??[]).map(i=>{const n=pattern.notes[i] as AnnotatedNote;const {tick,...rest}=n;return rest;})])]));
+   const span=pattern.ppq*4*pattern.numerator/pattern.denominator;
+   const markerBars=new Set((pattern.studioMarkers??[]).map(m=>Math.floor(m.tick/span)));
    const entries:{groups:typeof originalBars[number];first:number;count:number;rest:boolean}[]=[];
    for(const [i,groups] of originalBars.entries()){
     const previous=entries[entries.length-1];
     const annotated=groups.some(g=>g.events.some(e=>(e.sourceIndices??[]).some(j=>{const n=pattern.notes[j] as AnnotatedNote;return n.highlight||n.scoreText||n.dynamic;})));
     const rest=groups.every(g=>g.events.every(e=>!e.pitches.length));
-    if(scoreMode==='compact'&&!annotated&&previous&&i%8!==0&&previous.count<8&&signature(previous.groups)===signature(groups))previous.count++;
+    if(scoreMode==='compact'&&!annotated&&previous&&!markerBars.has(i)&&(i+(pattern.scoreBarOffset??0))%8!==0&&previous.count<8&&signature(previous.groups)===signature(groups))previous.count++;
     else entries.push({groups,first:i,count:1,rest});
    }
    const bars=entries.map(e=>e.groups);
@@ -69,7 +71,8 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
     if(b%effectiveBars===0)stave.addClef('percussion');
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
     stave.setContext(context).draw();
-    const entry=entries[b];const barLabel=document.createElementNS('http://www.w3.org/2000/svg','text');barLabel.setAttribute('x',String(x+8));barLabel.setAttribute('y',String(y-8));barLabel.setAttribute('font-size','12');barLabel.setAttribute('fill','#202020');barLabel.textContent=entry.count>1?(entry.first+1)+'–'+(entry.first+entry.count):String(entry.first+1);el.querySelector('svg')?.appendChild(barLabel);
+    const entry=entries[b];const barLabel=document.createElementNS('http://www.w3.org/2000/svg','text');barLabel.setAttribute('x',String(x+8));barLabel.setAttribute('y',String(y-8));barLabel.setAttribute('font-size','12');barLabel.setAttribute('fill','#202020');barLabel.textContent=entry.count>1?(entry.first+1+(pattern.scoreBarOffset??0))+'–'+(entry.first+entry.count+(pattern.scoreBarOffset??0)):String(entry.first+1+(pattern.scoreBarOffset??0));el.querySelector('svg')?.appendChild(barLabel);
+    for(const marker of (pattern.studioMarkers??[]).filter(m=>Math.floor(m.tick/span)===entry.first)){const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.setAttribute('x',String(x+48));t.setAttribute('y',String(y-8));t.setAttribute('font-size','17');t.setAttribute('font-weight','bold');t.setAttribute('fill','#111');t.textContent=marker.name;el.querySelector('svg')?.appendChild(t);}
     if(entry.rest&&entry.count>1){
      const svg=el.querySelector('svg');if(svg){const ns='http://www.w3.org/2000/svg';const cy=stave.getYForLine(2),left=x+barWidth*.28,right=x+barWidth*.85;const line=document.createElementNS(ns,'path');line.setAttribute('d',`M${left} ${cy-9} V${cy+9} M${left} ${cy} H${right} M${right} ${cy-9} V${cy+9}`);line.setAttribute('stroke','#111');line.setAttribute('stroke-width','4');line.setAttribute('fill','none');svg.appendChild(line);const n=document.createElementNS(ns,'text');n.setAttribute('x',String((left+right)/2));n.setAttribute('y',String(stave.getYForLine(0)-10));n.setAttribute('text-anchor','middle');n.setAttribute('font-size','26');n.setAttribute('font-weight','bold');n.setAttribute('fill','#111');n.textContent=String(entry.count);svg.appendChild(n);}return;
     }
