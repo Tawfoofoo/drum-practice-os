@@ -18,3 +18,9 @@
 .practice-ui .practice-details[open] summary::after{content:"−"}
 .practice-ui .hint{font-size:.8rem;line-height:1.55}
 @media(max-width:480px){.practice-ui .header h1{font-size:1.1rem}.practice-ui .header .secondary{font-size:.75rem;padding:8px}.practice-ui .nav button{font-size:10px}.practice-ui .brand{min-width:0}}
+
+.practice-ui .practice-transport{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.practice-ui .practice-transport button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px}
+.practice-ui .practice-tempo{text-align:center;font-size:.8rem}
+.practice-ui .practice-tempo input{font-size:1.65rem;font-weight:650;font-variant-numeric:tabular-nums}
+.practice-ui .practice-player h3{display:flex;align-items:center;gap:8px}
