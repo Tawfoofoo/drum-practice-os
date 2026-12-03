@@ -64,11 +64,11 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
    const context=renderer.getContext();
    bars.forEach((groups,b)=>{
     const x=10+(b%effectiveBars)*barWidth,y=Math.floor(b/effectiveBars)*rowHeight+25;
-    const stave=new Stave(x,y,barWidth);
+    const stave=new Stave(x,y,barWidth-(entries[b].count>1?76:0));
     if(b%effectiveBars===0)stave.addClef('percussion');
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
     stave.setContext(context).draw();
-    const entry=entries[b];const barLabel=document.createElementNS('http://www.w3.org/2000/svg','text');barLabel.setAttribute('x',String(x+8));barLabel.setAttribute('y',String(y-8));barLabel.setAttribute('font-size','12');barLabel.setAttribute('fill','#202020');barLabel.textContent=entry.count>1?(entry.first+1)+'–'+(entry.first+entry.count)+' · Play ×'+entry.count:String(entry.first+1);el.querySelector('svg')?.appendChild(barLabel);
+    const entry=entries[b];const barLabel=document.createElementNS('http://www.w3.org/2000/svg','text');barLabel.setAttribute('x',String(x+8));barLabel.setAttribute('y',String(y-8));barLabel.setAttribute('font-size','12');barLabel.setAttribute('fill','#202020');barLabel.textContent=entry.count>1?(entry.first+1)+'–'+(entry.first+entry.count):String(entry.first+1);el.querySelector('svg')?.appendChild(barLabel);
     const targets:{note:StaveNote;indices:number[];pitches:number[]}[]=[];
     const beams:Beam[]=[],tuplets:Tuplet[]=[];
     const marks:{note:StaveNote;open:boolean;chinaIndex:number}[]=[];
@@ -136,6 +136,14 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
      const runs:{left:number;right:number;top:number;bottom:number;color:string;opacity:number}[]=[];
      for(const h of bands.sort((a,b)=>a.x-b.x)){const last=runs[runs.length-1];if(last&&last.color===h.color&&last.opacity===h.opacity&&h.x-last.right<65){last.right=h.x;last.top=Math.min(last.top,h.y-10);last.bottom=Math.max(last.bottom,h.y+10);}else runs.push({left:h.x,right:h.x,top:h.y-10,bottom:h.y+10,color:h.color,opacity:h.opacity});}
      for(const h of runs){const rect=document.createElementNS("http://www.w3.org/2000/svg","rect");rect.setAttribute("x",String(h.left-13));rect.setAttribute("y",String(h.top));rect.setAttribute("width",String(h.right-h.left+26));rect.setAttribute("height",String(h.bottom-h.top));rect.setAttribute("rx","5");rect.setAttribute("fill",h.color);rect.setAttribute("opacity",String(h.opacity));rect.setAttribute("pointer-events","none");rect.setAttribute("data-score-highlight","1");svg.insertBefore(rect,svg.firstChild);}
+    }
+    if(svg&&entry.count>1){
+     const ns='http://www.w3.org/2000/svg';
+     const badge=document.createElementNS(ns,'g');badge.setAttribute('pointer-events','none');
+     const cx=x+barWidth-37,cy=stave.getYForLine(2);
+     const bg=document.createElementNS(ns,'rect');bg.setAttribute('x',String(cx-31));bg.setAttribute('y',String(cy-24));bg.setAttribute('width','62');bg.setAttribute('height','48');bg.setAttribute('rx','4');bg.setAttribute('fill','white');bg.setAttribute('stroke','#202020');badge.appendChild(bg);
+     const number=document.createElementNS(ns,'text');number.setAttribute('x',String(cx));number.setAttribute('y',String(cy+3));number.setAttribute('text-anchor','middle');number.setAttribute('font-family','Arial, sans-serif');number.setAttribute('font-weight','700');number.setAttribute('font-size','28');number.setAttribute('fill','#111');number.textContent=String(entry.count);badge.appendChild(number);
+     const caption=document.createElementNS(ns,'text');caption.setAttribute('x',String(cx));caption.setAttribute('y',String(cy+17));caption.setAttribute('text-anchor','middle');caption.setAttribute('font-size','11');caption.setAttribute('fill','#111');caption.textContent='Bars';badge.appendChild(caption);svg.appendChild(badge);
     }
     for(const m of marks){
      if(m.open) circle(m.note.getStemX(),m.note.getStemExtents().topY-9,2.8);
