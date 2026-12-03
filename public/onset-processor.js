@@ -1,11 +1,12 @@
-// V6 experimental: 5 ms RMS peaks, local prominence and bounded lookahead.
+// V7 experimental: dual broadband/high-frequency onset gate; configurable cooldown.
+// V6 baseline: 5 ms RMS peaks, local prominence and bounded lookahead.
 // Peak timestamps refer to the frame center, not the later notification time.
 class DrumOnsetProcessor extends AudioWorkletProcessor {
  constructor(){
   super();
   this.threshold=0.025;this.cooldown=0.025;this.last=-Infinity;
   this.size=Math.max(1,Math.round(sampleRate*0.005));
-  this.sum=0;this.count=0;this.frames=[];
+  this.sum=0;this.count=0;this.frames=[];this.highFloor=0.0001;
   this.ring=new Float32Array(8192);this.write=0;
   this.low=0;this.mid=0;this.bands=[0,0,0];this.coeffLow=1-Math.exp(-2*Math.PI*180/sampleRate);this.coeffMid=1-Math.exp(-2*Math.PI*2500/sampleRate);
   this.port.onmessage=e=>{
@@ -41,7 +42,13 @@ class DrumOnsetProcessor extends AudioWorkletProcessor {
    const left=Math.min(...f.slice(0,8).map(x=>x.level));
    const right=Math.min(...f.slice(9,14).map(x=>x.level));
    const peak=f.slice(5,14).every((x,j)=>j===3||x.level<=v0);
-   if(peak&&v0>=this.threshold&&v0-Math.max(left,right)>=this.threshold*0.6&&p.time-this.last>=Math.max(0.04,this.cooldown)){
+   const high=x=>Math.sqrt(x.bands[2]/this.size);
+   const h=high(p), hLeft=Math.min(...f.slice(0,8).map(high)), hRight=Math.min(...f.slice(9,14).map(high));
+   const highGate=Math.max(this.threshold*0.35,this.highFloor*4,0.001);
+   const highPeak=f.slice(5,14).every((x,j)=>j===3||high(x)<=h);
+   const bright=highPeak&&h>=highGate&&h-Math.max(hLeft,hRight)>=highGate*0.6;
+   if(h<this.highFloor*3)this.highFloor=0.995*this.highFloor+0.005*h;
+   if(((peak&&v0>=this.threshold&&v0-Math.max(left,right)>=this.threshold*0.6)||bright)&&p.time-this.last>=this.cooldown){
     this.last=p.time;
     const bands=[0,0,0];for(const frame of f.slice(7,14))for(let b=0;b<3;b++)bands[b]+=frame.bands[b];
     const total=bands.reduce((a,b)=>a+b,0)||1;
