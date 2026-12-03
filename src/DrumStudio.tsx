@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {ArrowLeft,ArrowRight,Undo2,Redo2,Save,Upload,Plus,Minus,Trash2} from 'lucide-react';
 import './drumStudio.css';
 import {parseMidi,drumName,type MidiPattern,type DrumNote} from './midi';
@@ -11,7 +11,7 @@ import DrumScore from './DrumScore';
 const pitches=[36,38,37,40,42,44,46,50,48,47,43,41,49,57,51,53,52,55];
 export default function DrumStudio({onBack}:{onBack:()=>void}){
  const [view,setView]=useState<'midi'|'score'|'split'>('split');
- const [p,setP]=useState<MidiPattern|null>(null);
+ const [p,setP]=useState<MidiPattern|null>(()=>{try{return JSON.parse(localStorage.getItem('drum.studio.draft.v1')||'null');}catch{return null;}});
  const [past,setPast]=useState<MidiPattern[]>([]);
  const [future,setFuture]=useState<MidiPattern[]>([]);
  const [selected,setSelected]=useState(-1);
@@ -20,8 +20,9 @@ export default function DrumStudio({onBack}:{onBack:()=>void}){
  const [error,setError]=useState('');
  const [pitch,setPitch]=useState(38);
  const [beat,setBeat]=useState(0);
+ useEffect(()=>{if(p){try{localStorage.setItem('drum.studio.draft.v1',JSON.stringify(p));}catch{setError('Autosave unavailable. Save Project to keep your work.');}}},[p]);
  function commit(next:MidiPattern){if(p)setPast(x=>[...x.slice(-49),p]);setFuture([]);setP(next);setSelected(-1);}
- async function load(file?:File){if(!file)return;try{if(file.size>5000000)throw Error('File exceeds 5 MB');const next:MidiPattern=file.name.toLowerCase().endsWith('.json')?JSON.parse(await file.text()).pattern:parseMidi(await file.arrayBuffer(),file.name);if(!next||typeof next.name!=='string'||!Number.isInteger(next.ppq)||next.ppq<1||next.ppq>32767||!Number.isFinite(next.bpm)||next.bpm<=0||!Array.isArray(next.notes)||next.notes.length>100000||!next.notes.every(n=>Number.isInteger(n.tick)&&n.tick>=0&&Number.isInteger(n.duration)&&n.duration>0&&Number.isInteger(n.pitch)&&n.pitch>=0&&n.pitch<=127&&Number.isInteger(n.velocity)&&n.velocity>=1&&n.velocity<=127&&(!n.articulation||Array.isArray(n.articulation)&&n.articulation.every(m=>['accent','marcato','ghost','flam','drag'].includes(m)))&&(!n.sticking||['R','L','K'].includes(n.sticking))))throw Error('Invalid project');if(!Number.isFinite(next.ppq*next.numerator*4/next.denominator)||next.numerator<1||next.denominator<1)throw Error('Invalid meter');setP(next);setPast([]);setFuture([]);setBar(0);setSelected(-1);setBeat(0);setError('');}catch(e){setError(String(e));}}
+ async function load(file?:File){if(!file)return;if(p&&!confirm('Replace current project? Save Project first to keep a separate copy.'))return;try{if(file.size>5000000)throw Error('File exceeds 5 MB');const next:MidiPattern=file.name.toLowerCase().endsWith('.json')?JSON.parse(await file.text()).pattern:parseMidi(await file.arrayBuffer(),file.name);if(!next||typeof next.name!=='string'||!Number.isInteger(next.ppq)||next.ppq<1||next.ppq>32767||!Number.isFinite(next.bpm)||next.bpm<=0||!Array.isArray(next.notes)||next.notes.length>100000||!next.notes.every(n=>Number.isInteger(n.tick)&&n.tick>=0&&Number.isInteger(n.duration)&&n.duration>0&&Number.isInteger(n.pitch)&&n.pitch>=0&&n.pitch<=127&&Number.isInteger(n.velocity)&&n.velocity>=1&&n.velocity<=127&&(!n.articulation||Array.isArray(n.articulation)&&n.articulation.every(m=>['accent','marcato','ghost','flam','drag'].includes(m)))&&(!n.sticking||['R','L','K'].includes(n.sticking))))throw Error('Invalid project');if(!Number.isFinite(next.ppq*next.numerator*4/next.denominator)||next.numerator<1||next.denominator<1)throw Error('Invalid meter');setP(next);setPast([]);setFuture([]);setBar(0);setSelected(-1);setBeat(0);setError('');}catch(e){setError(String(e));}}
  const meter=p?barAt(p,bar):{start:0,span:1920,numerator:4,denominator:4};
  const span=meter.span;
  const count=bar+1;
