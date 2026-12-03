@@ -3,7 +3,7 @@ import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articu
 import type { MidiPattern, DrumNote } from './midi';
 import { quantizeScore } from './notationEngine';
 
-type AnnotatedNote=DrumNote & {highlight?:string;highlightOpacity?:number;scoreText?:string;dynamic?:string;scoreTextSize?:number;scoreTextColor?:string;scoreTextBold?:boolean;scoreTextItalic?:boolean;scoreTextFont?:string;scoreTextPosition?:string};
+type AnnotatedNote=DrumNote & {highlight?:string;highlightOpacity?:number;highlightMode?:'note'|'vertical'|'phrase'|'bar';highlightWidth?:number;scoreText?:string;dynamic?:string;scoreTextSize?:number;scoreTextColor?:string;scoreTextBold?:boolean;scoreTextItalic?:boolean;scoreTextFont?:string;scoreTextPosition?:string};
 const keys: Record<number,string> = {
 35:'f/4',36:'f/4',37:'c/5/x',38:'c/5',39:'c/5/x',40:'c/5',
 41:'a/4',43:'b/4',45:'d/5',47:'d/5',48:'e/5',50:'f/5',
@@ -119,14 +119,14 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
      }
     }
     if(svg){
-     const bands:{x:number;y:number;color:string;opacity:number}[]=[];
+     const bands:{x:number;y:number;color:string;opacity:number;mode:string;width:number}[]=[];
      for(const target of targets){
       const mapped=[...new Set(target.pitches.map(p=>keys[p]??'c/5'))];
       mapped.forEach((key,i)=>{
        const indices=target.indices.filter(j=>(keys[pattern.notes[j].pitch]??'c/5')===key);
        const y=target.note.getYs()[i];if(!Number.isFinite(y)||!indices.length)return;
        const marked=indices.map(j=>pattern.notes[j] as AnnotatedNote).find(n=>n.highlight);
-       if(marked?.highlight)bands.push({x:target.note.getAbsoluteX()+5,y,color:marked.highlight,opacity:marked.highlightOpacity??0.48});
+       if(marked?.highlight)bands.push({x:target.note.getAbsoluteX()+5,y,color:marked.highlight,opacity:marked.highlightOpacity??0.48,mode:marked.highlightMode??'legacy',width:marked.highlightWidth??26});
        if(!onSelect)return;
        const hit=document.createElementNS('http://www.w3.org/2000/svg','rect');
        hit.setAttribute('x',String(target.note.getAbsoluteX()-5));hit.setAttribute('y',String(y-5));
@@ -140,9 +140,16 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
        svg.appendChild(hit);
       });
      }
-     const runs:{left:number;right:number;top:number;bottom:number;color:string;opacity:number}[]=[];
-     for(const h of bands.sort((a,b)=>a.x-b.x)){const last=runs[runs.length-1];if(last&&last.color===h.color&&last.opacity===h.opacity&&h.x-last.right<65){last.right=h.x;last.top=Math.min(last.top,h.y-10);last.bottom=Math.max(last.bottom,h.y+10);}else runs.push({left:h.x,right:h.x,top:h.y-10,bottom:h.y+10,color:h.color,opacity:h.opacity});}
-     for(const h of runs){const rect=document.createElementNS("http://www.w3.org/2000/svg","rect");rect.setAttribute("x",String(h.left-13));rect.setAttribute("y",String(h.top));rect.setAttribute("width",String(h.right-h.left+26));rect.setAttribute("height",String(h.bottom-h.top));rect.setAttribute("rx","5");rect.setAttribute("fill",h.color);rect.setAttribute("opacity",String(h.opacity));rect.setAttribute("pointer-events","none");rect.setAttribute("data-score-highlight","1");svg.insertBefore(rect,svg.firstChild);}
+     const runs:{left:number;right:number;top:number;bottom:number;color:string;opacity:number;mode:string;width:number}[]=[];
+     for(const h of bands.sort((a,b)=>a.x-b.x)){
+      const top=h.mode==='note'||h.mode==='legacy'?h.y-10:stave.getYForLine(0)-24;
+      const bottom=h.mode==='note'||h.mode==='legacy'?h.y+10:stave.getYForLine(4)+24;
+      const left=h.mode==='bar'?x+3:h.x-h.width/2,right=h.mode==='bar'?x+barWidth-3:h.x+h.width/2;
+      const last=runs[runs.length-1];
+      if(last&&last.color===h.color&&last.opacity===h.opacity&&last.mode===h.mode&&((h.mode==='phrase'||h.mode==='legacy')&&left-last.right<39||(h.mode==='vertical'||h.mode==='bar')&&left===last.left)){last.right=Math.max(last.right,right);last.top=Math.min(last.top,top);last.bottom=Math.max(last.bottom,bottom);}
+      else runs.push({left,right,top,bottom,color:h.color,opacity:h.opacity,mode:h.mode,width:h.width});
+     }
+     for(const h of runs){const rect=document.createElementNS("http://www.w3.org/2000/svg","rect");rect.setAttribute("x",String(h.left));rect.setAttribute("y",String(h.top));rect.setAttribute("width",String(h.right-h.left));rect.setAttribute("height",String(h.bottom-h.top));rect.setAttribute("rx","5");rect.setAttribute("fill",h.color);rect.setAttribute("opacity",String(h.opacity));rect.setAttribute("pointer-events","none");rect.setAttribute("data-score-highlight","1");svg.insertBefore(rect,svg.firstChild);}
     }
     if(svg&&entry.count>1){
      const ns='http://www.w3.org/2000/svg';
