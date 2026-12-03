@@ -4,6 +4,7 @@ import './drumStudio.css';
 import {parseMidi,drumName,type MidiPattern,type DrumNote} from './midi';
 import {writeDrumMidi} from './studioMidiExport';
 import StudioPianoRoll from './StudioPianoRoll';
+import {barAt,changeMeter} from './studioMeter';
 import DrumScore from './DrumScore';
 
 const pitches=[36,38,37,40,42,44,46,50,48,47,43,41,49,57,51,53,52,55];
@@ -20,9 +21,10 @@ export default function DrumStudio({onBack}:{onBack:()=>void}){
  const [beat,setBeat]=useState(0);
  function commit(next:MidiPattern){if(p)setPast(x=>[...x.slice(-49),p]);setFuture([]);setP(next);setSelected(-1);}
  async function load(file?:File){if(!file)return;try{if(file.size>5000000)throw Error('File exceeds 5 MB');const next:MidiPattern=file.name.toLowerCase().endsWith('.json')?JSON.parse(await file.text()).pattern:parseMidi(await file.arrayBuffer(),file.name);if(!next||typeof next.name!=='string'||!Number.isInteger(next.ppq)||next.ppq<1||next.ppq>32767||!Number.isFinite(next.bpm)||next.bpm<=0||!Array.isArray(next.notes)||next.notes.length>100000||!next.notes.every(n=>Number.isInteger(n.tick)&&n.tick>=0&&Number.isInteger(n.duration)&&n.duration>0&&Number.isInteger(n.pitch)&&n.pitch>=0&&n.pitch<=127&&Number.isInteger(n.velocity)&&n.velocity>=1&&n.velocity<=127&&(!n.articulation||Array.isArray(n.articulation)&&n.articulation.every(m=>['accent','marcato','ghost','flam','drag'].includes(m)))&&(!n.sticking||['R','L','K'].includes(n.sticking))))throw Error('Invalid project');if(!Number.isFinite(next.ppq*next.numerator*4/next.denominator)||next.numerator<1||next.denominator<1)throw Error('Invalid meter');setP(next);setPast([]);setFuture([]);setBar(0);setSelected(-1);setBeat(0);setError('');}catch(e){setError(String(e));}}
- const span=p?p.ppq*p.numerator*4/p.denominator:1920;
- const count=p?Math.max(1,Math.floor(p.notes.reduce((m,n)=>Math.max(m,n.tick),0)/span)+1):1;
- const start=bar*span;
+ const meter=p?barAt(p,bar):{start:0,span:1920,numerator:4,denominator:4};
+ const span=meter.span;
+ const count=bar+1;
+ const start=meter.start;
  const visible=p?.notes.map((n,i)=>({n,i})).filter(({n})=>n.tick>=start&&n.tick<start+span)??[];
  const step=p?p.ppq/grid:120;
  function edit(patch:Partial<DrumNote>){if(!p||selected<0)return;commit({...p,notes:p.notes.map((n,i)=>i===selected?{...n,...patch}:n).sort((a,b)=>a.tick-b.tick)});}
@@ -32,12 +34,13 @@ export default function DrumStudio({onBack}:{onBack:()=>void}){
  function download(){if(!p)return;const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,pattern:p},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='drum-studio.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <main className="app drum-studio"><header className="header"><h1>drum.studio</h1><button className="secondary" onClick={onBack}><ArrowLeft size={18}/> Practice</button></header>
  <section className="panel"><label className="studio-import"><Upload size={18}/> Import MIDI / Project<input type="file" accept=".mid,.midi,.json" onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label>{error&&<p role="alert">{error}</p>}</section>
- {p&&<><section className="panel"><h2>{p.name}</h2><p className="studio-meta">{p.bpm} BPM · {p.numerator}/{p.denominator} · {p.notes.length} notes</p>
+ {p&&<><section className="panel"><h2>{p.name}</h2><p className="studio-meta">{p.bpm} BPM · {meter.numerator}/{meter.denominator} · {p.notes.length} notes</p>
  <div className="studio-tools"><button aria-label="Undo" title="Undo" disabled={!past.length} onClick={()=>{setFuture(x=>[p,...x]);setP(past[past.length-1]);setPast(x=>x.slice(0,-1));setSelected(-1);}}><Undo2 size={20}/></button> <button aria-label="Redo" title="Redo" disabled={!future.length} onClick={()=>{setPast(x=>[...x,p]);setP(future[0]);setFuture(x=>x.slice(1));setSelected(-1);}}><Redo2 size={20}/></button> <button className="primary" onClick={download}><Save size={18}/> Save Project</button><button onClick={exportMidi}>Export MIDI</button></div>
- <p><button aria-label="Previous bar" disabled={bar===0} onClick={()=>{setBar(b=>b-1);setSelected(-1);}}><Minus size={18}/></button> Bar {bar+1} / {Math.max(count,bar+1)} <button aria-label="Next bar" onClick={()=>{setBar(b=>b+1);setSelected(-1);}}><Plus size={18}/></button></p>
+ <p><button aria-label="Previous bar" disabled={bar===0} onClick={()=>{setBar(b=>b-1);setSelected(-1);}}><Minus size={18}/></button> Bar {count} <button aria-label="Next bar" onClick={()=>{setBar(b=>b+1);setSelected(-1);}}><Plus size={18}/></button></p>
+ <div className="studio-tools"><label>Meter<select value={meter.numerator+'/'+meter.denominator} onChange={e=>{const [n,d]=e.target.value.split('/').map(Number);commit(changeMeter(p,bar,n,d,false));}}>{[...new Set([meter.numerator+'/'+meter.denominator,'2/4','3/4','4/4','5/4','7/4','3/8','5/8','6/8','7/8','9/8','12/8'])].map(m=><option key={m}>{m}</option>)}</select></label><label>One bar only<select value="" onChange={e=>{if(e.target.value){const [n,d]=e.target.value.split('/').map(Number);commit(changeMeter(p,bar,n,d,true));}}}><option value="">Choose</option>{['2/4','3/4','4/4','5/4','6/8','7/8','12/8'].map(m=><option key={m}>{m}</option>)}</select></label></div>
  <div className="studio-tools">{(["midi","score","split"] as const).map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v==="midi"?"MIDI":v==="score"?"Notation":"Split"}</button>)}</div>
  {view!=="score"&&<StudioPianoRoll items={visible} pitches={pitches} start={start} span={span} step={step} selected={selected} onSelect={i=>{const n=p.notes[i];if(n){setSelected(i);setPitch(n.pitch);setBeat((n.tick-start)/p.ppq);}}} onMove={(i,tick,pitch)=>commit({...p,notes:p.notes.map((n,j)=>j===i?{...n,tick,pitch}:n).sort((a,b)=>a.tick-b.tick)})} onAdd={(tick,pitch)=>commit({...p,notes:[...p.notes,{tick,pitch,velocity:90,duration:Math.max(1,Math.round(step))}].sort((a,b)=>a.tick-b.tick)})}/>}
- {view!=="midi"&&<div className="studio-score"><DrumScore pattern={{...p,notes:visible.map(({n})=>({...n,tick:n.tick-start}))}} selectedIndex={visible.findIndex(({i})=>i===selected)} onSelect={index=>{const item=visible[index];if(item){setSelected(item.i);setPitch(item.n.pitch);setBeat((item.n.tick-start)/p.ppq);}}}/></div>}
+ {view!=="midi"&&<div className="studio-score"><DrumScore pattern={{...p,numerator:meter.numerator,denominator:meter.denominator,meterChanges:undefined,notes:visible.map(({n})=>({...n,tick:n.tick-start}))}} selectedIndex={visible.findIndex(({i})=>i===selected)} onSelect={index=>{const item=visible[index];if(item){setSelected(item.i);setPitch(item.n.pitch);setBeat((item.n.tick-start)/p.ppq);}}}/></div>}
  <label>Grid<select value={grid} onChange={e=>setGrid(Number(e.target.value))}>{[1,2,3,4,6,8,12].map(g=><option key={g} value={g}>{g===1?'Quarter':g===2?'8th':g===3?'8th triplet':g===4?'16th':g===6?'16th triplet':g===8?'32nd':'32nd triplet'}</option>)}<option value={1.5}>Quarter triplet</option></select></label>
  <label>Instrument<select value={pitch} onChange={e=>setPitch(Number(e.target.value))}>{pitches.map(n=><option key={n} value={n}>{drumName(n)} ({n})</option>)}</select></label>
  <label>Position (quarter beats from bar start)<input type="number" min="0" max={span/p.ppq} step={1/grid} value={beat} onChange={e=>setBeat(Number(e.target.value))}/></label>
