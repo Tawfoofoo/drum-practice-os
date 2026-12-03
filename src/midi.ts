@@ -15,6 +15,7 @@ export type MidiPattern = {
   bpm: number;
   numerator: number;
   denominator: number;
+  meterChanges?: {tick:number;numerator:number;denominator:number}[];
   notes: DrumNote[];
   source: string;
 };
@@ -49,6 +50,7 @@ export function parseMidi(buffer: ArrayBuffer, name: string): MidiPattern {
   let denominator = 4;
 
   const notes: DrumNote[] = [];
+  const meterChanges: NonNullable<MidiPattern['meterChanges']> = [];
 
   const vlq = (end: number) => {
     let v = 0;
@@ -116,6 +118,7 @@ export function parseMidi(buffer: ArrayBuffer, name: string): MidiPattern {
         if (type === 0x58 && len >= 2) {
           numerator = d.getUint8(pos) || 4;
           denominator = 2 ** d.getUint8(pos + 1);
+          if(denominator<=64)meterChanges.push({tick,numerator,denominator});
         }
 
         pos += len;
@@ -190,8 +193,9 @@ export function parseMidi(buffer: ArrayBuffer, name: string): MidiPattern {
     name: name.replace(/\.midi?$/i, ''),
     ppq: division,
     bpm,
-    numerator,
-    denominator,
+    numerator: meterChanges.filter(m=>m.tick===0).slice(-1)[0]?.numerator ?? 4,
+    denominator: meterChanges.filter(m=>m.tick===0).at(-1)?.denominator ?? 4,
+    meterChanges: meterChanges.sort((a,b)=>a.tick-b.tick),
     notes: notes.sort((a, b) => a.tick - b.tick),
     source: name
   };
