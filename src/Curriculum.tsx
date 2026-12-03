@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Play, Square, Repeat, Volume2, VolumeX, Upload, Plus, Trash2, Music2 } from 'lucide-react';
 import { parseMidi, type MidiPattern } from './midi';
 
 import DrumScore from './DrumScore';
@@ -77,17 +78,17 @@ function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
       timer.current=window.setInterval(schedule,25);schedule();
     }catch(e){if(token===generation.current){stop();setError(e instanceof Error?e.message:String(e));}}
   }
-  return <div className="panel">
-    <h3>Acoustic Exercise Player</h3>
-    <label>BPM <div style={{display:'flex',alignItems:'center',gap:8}}>
+  return <div className="panel practice-player">
+    <h3><Music2 size={18}/> Playback</h3>
+    <label className="practice-tempo">Tempo · BPM <div className="practice-transport">
       <button type="button" className="secondary" disabled={playing} onClick={()=>setBpm(String(Math.max(40,validBpm()-5)))}>−5</button>
       <input aria-label="Tempo BPM" type="text" inputMode="numeric" value={bpm} disabled={playing} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}} onBlur={commitBpm} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}} style={{width:90,textAlign:'center'}} />
       <button type="button" className="secondary" disabled={playing} onClick={()=>setBpm(String(Math.min(300,validBpm()+5)))}>+5</button>
     </div></label>
-    <label><input type="checkbox" checked={loop} disabled={playing} onChange={e=>setLoop(e.target.checked)} /> Loop</label>
-    <button type="button" className={metronome?'primary':'secondary'} aria-pressed={metronome} onClick={()=>{const next=!metro.current;metro.current=next;setMetronome(next);if(!next)player.current?.stopClicks();}}>Metronome {metronome?'ON':'OFF'}</button>
-    <button className="primary" disabled={playing||loading} onClick={()=>void play()}>{loading?'Loading sounds…':'Play'}</button>
-    <button className="secondary" onClick={stop}>Stop</button>
+    <div className="practice-transport"><button type="button" className={loop?"primary":"secondary"} aria-label="Loop" title="Loop" aria-pressed={loop} disabled={playing} onClick={()=>setLoop(v=>!v)}><Repeat size={20}/></button>
+    <button type="button" className={metronome?'primary':'secondary'} aria-pressed={metronome} onClick={()=>{const next=!metro.current;metro.current=next;setMetronome(next);if(!next)player.current?.stopClicks();}} title="Metronome" aria-label="Metronome">{metronome?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
+    <button className="primary" disabled={playing||loading} onClick={()=>void play()} aria-label="Play"><Play size={20}/>{loading?"Loading…":"Play"}</button>
+    <button className="secondary" aria-label="Stop" title="Stop" onClick={stop}><Square size={20}/></button></div>
     {error && <p role="alert">{error}</p>}
   </div>;
 }
@@ -162,7 +163,7 @@ export default function Curriculum() {
       <p className="hint">Import MIDI from Logic Pro to create exercises and display drum notation.</p>
       <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi" className="hidden-input"
         onChange={e => void importMidi(e.target.files?.[0])} />
-      <button className="primary" onClick={() => fileRef.current?.click()}>+ Import MIDI</button>
+      <button className="primary" onClick={() => fileRef.current?.click()}><Upload size={18}/> Import MIDI</button>
       {message && <p role="status">{message}</p>}
       {patterns.length > 0 && <label>Select MIDI exercise
         <select value={selected?.id ?? ''} onChange={e => setSelectedId(e.target.value)}>
@@ -173,21 +174,21 @@ export default function Curriculum() {
         <p><strong>{selected.name}</strong> · {selected.bpm} BPM · {selected.numerator}/{selected.denominator} · {selected.notes.length} notes</p>
         <ExercisePlayer key={`player-${selected.id}`} pattern={selected} />
         <DrumScore pattern={selected} />
-        <AudioInputTest key={`input-${selected.id}`} pattern={selected} />
+        <details className="practice-details"><summary>Acoustic practice & audio input</summary><AudioInputTest key={`input-${selected.id}`} pattern={selected} /></details>
         <p className="hint">Score Preview: VexFlow · Up to 16 bars</p>
         <button className="secondary" onClick={() => {
           if (!confirm(`Delete MIDI ${selected.name}? Lesson links will also be removed.`)) return;
           setPatterns(old => old.filter(p => p.id !== selected.id));
           setCourses(old => old.map(c => ({ ...c, lessons: c.lessons.map(l => ({ ...l, patternIds: l.patternIds.filter(id => id !== selected.id) })) })));
           setSelectedId('');
-        }}>Delete selected MIDI</button>
+        }}><Trash2 size={18}/> Delete MIDI</button>
       </>}
     </section>
     <section className="panel">
-      <div className="section-head"><h2>Courses & Lessons</h2><button className="primary" onClick={addCourse}>+ Course</button></div>
+      <div className="section-head"><h2>Courses & Lessons</h2><button className="primary" onClick={addCourse}><Plus size={18}/> Course</button></div>
       {courses.length === 0 && <p className="hint">No courses yet. Select + Course to get started.</p>}
       {courses.map(course => <article key={course.id} className="panel">
-        <div className="section-head"><h3>{course.title}</h3><button className="secondary" onClick={() => addLesson(course.id)}>+ Lesson</button></div>
+        <div className="section-head"><h3>{course.title}</h3><button className="secondary" onClick={() => addLesson(course.id)}><Plus size={18}/> Lesson</button></div>
         {course.lessons.map(lesson => <div key={lesson.id} style={{ marginTop: 16 }}>
           <h4>{lesson.title}</h4>
           <label>Lesson description
