@@ -4,6 +4,8 @@ export type DrumNote = {
   duration: number;
   pitch: number;
   velocity: number;
+  articulation?: ('accent'|'marcato'|'ghost'|'flam'|'drag')[];
+  sticking?: 'R'|'L'|'K';
 };
 
 export type MidiPattern = {
