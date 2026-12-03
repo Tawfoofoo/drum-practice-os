@@ -17,6 +17,11 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
  const [includeHighlights,setIncludeHighlights]=useState(true);
  const [includeText,setIncludeText]=useState(true);
  const [barsPerLine,setBarsPerLine]=useState(2);
+ const [autoLayout,setAutoLayout]=useState(false);
+ const [staffScale,setStaffScale]=useState(100);
+ const [author,setAuthor]=useState('');
+ const effectiveBars=autoLayout?Math.max(1,Math.min(6,Math.floor(64/Math.max(10,...quantizeScore(pattern).map(bar=>bar.reduce((sum,g)=>sum+g.events.length,0)))))):barsPerLine;
+ function preset(value:string){if(value==='teaching'){setPaper('A4');setOrientation('portrait');setMargin(16);setBarsPerLine(2);setAutoLayout(false);setStaffScale(100);}else if(value==='transcription'){setPaper('A4');setOrientation('landscape');setMargin(12);setAutoLayout(true);setStaffScale(100);}else if(value==='live'){setPaper('A4');setOrientation('portrait');setMargin(8);setBarsPerLine(2);setAutoLayout(false);setStaffScale(115);}}
  const [margin,setMargin]=useState(12);
  const [showPreview,setShowPreview]=useState(false);
  const [pages,setPages]=useState<string[]>([]);
@@ -32,25 +37,25 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
  const scale=(pw-2*margin)/w;const rows=Math.max(1,Math.floor((ph-2*margin-20)/(180*scale)));const count=Math.ceil(h/(rows*180));const result:string[]=[];
  for(let i=0;i<count;i++){const ns='http://www.w3.org/2000/svg';const page=document.createElementNS(ns,'svg');page.setAttribute('xmlns',ns);page.setAttribute('width',pw+'mm');page.setAttribute('height',ph+'mm');page.setAttribute('viewBox','0 0 '+pw+' '+ph);const bg=document.createElementNS(ns,'rect');bg.setAttribute('width',String(pw));bg.setAttribute('height',String(ph));bg.setAttribute('fill','white');page.appendChild(bg);
  const label=(value:string,x:number,y:number,size:number,anchor='start')=>{const t=document.createElementNS(ns,'text');t.setAttribute('x',String(x));t.setAttribute('y',String(y));t.setAttribute('font-size',String(size));t.setAttribute('font-family','Arial, sans-serif');t.setAttribute('fill','#202020');t.setAttribute('text-anchor',anchor);t.textContent=value;page.appendChild(t);};
- label(pattern.name,margin,margin+5,5);label(pattern.bpm+' BPM',pw-margin,margin+5,3,'end');label((i+1)+' / '+count,pw/2,ph-margin,3,'middle');
+ label(pattern.name,margin,margin+5,5);if(author.trim())label(author.trim(),margin,margin+9,3);label(pattern.bpm+' BPM',pw-margin,margin+5,3,'end');label((i+1)+' / '+count,pw/2,ph-margin,3,'middle');
  const row=svg.cloneNode(true) as SVGSVGElement;const y=i*rows*180;const height=Math.min(rows*180,h-y);row.setAttribute('x',String(margin));row.setAttribute('y',String(margin+10));row.setAttribute('width',String(pw-2*margin));row.setAttribute('height',String(height*scale));row.setAttribute('viewBox','0 '+y+' '+w+' '+height);row.setAttribute('overflow','hidden');page.appendChild(row);result.push(new XMLSerializer().serializeToString(page));}
  return result;
  }
  function preview(){try{setPages(makePages());setShowPreview(true);}catch(e){setError(String(e));}}
- useEffect(()=>{setShowPreview(false);setPages([]);},[pattern,paper,orientation,margin,barsPerLine,includeHighlights,includeText]);
+ useEffect(()=>{setShowPreview(false);setPages([]);},[pattern,paper,orientation,margin,barsPerLine,autoLayout,staffScale,author,includeHighlights,includeText]);
  useEffect(()=>{
   const el=host.current;if(!el)return;
   el.replaceChildren();setError('');
   try{
    const bars=quantizeScore(pattern);
-   const width=Math.max(960,barsPerLine*320), rowHeight=180,barWidth=(width-20)/barsPerLine;
+   const width=Math.max(480,Math.round(Math.max(960,effectiveBars*320)*100/staffScale)), rowHeight=180,barWidth=(width-20)/effectiveBars;
    const renderer=new Renderer(el,Renderer.Backends.SVG);
-   renderer.resize(width,Math.max(1,Math.ceil(bars.length/barsPerLine))*rowHeight);
+   renderer.resize(width,Math.max(1,Math.ceil(bars.length/effectiveBars))*rowHeight);
    const context=renderer.getContext();
    bars.forEach((groups,b)=>{
-    const x=10+(b%barsPerLine)*barWidth,y=Math.floor(b/barsPerLine)*rowHeight+25;
+    const x=10+(b%effectiveBars)*barWidth,y=Math.floor(b/effectiveBars)*rowHeight+25;
     const stave=new Stave(x,y,barWidth);
-    if(b%barsPerLine===0)stave.addClef('percussion');
+    if(b%effectiveBars===0)stave.addClef('percussion');
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
     stave.setContext(context).draw();
     const targets:{note:StaveNote;indices:number[];pitches:number[]}[]=[];
@@ -128,6 +133,6 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
    });
   }catch(e){el.replaceChildren();setError(e instanceof Error?e.message:String(e));}
   return ()=>{el.replaceChildren();};
- },[pattern,onSelect,selectedIndex,barsPerLine]);
- return <><div className="studio-tools"><strong>Score Layout & Export</strong><select aria-label="Paper size" value={paper} onChange={e=>setPaper(e.target.value)}><option>A4</option><option>A3</option></select><select aria-label="Orientation" value={orientation} onChange={e=>setOrientation(e.target.value)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select><label><input type="checkbox" checked={includeHighlights} onChange={e=>setIncludeHighlights(e.target.checked)}/> Highlights</label><label><input type="checkbox" checked={includeText} onChange={e=>setIncludeText(e.target.checked)}/> Text</label><label>Bars / line <select value={barsPerLine} onChange={e=>setBarsPerLine(Number(e.target.value))}>{[1,2,3,4,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Margin <select value={margin} onChange={e=>setMargin(Number(e.target.value))}>{[8,12,16,20].map(n=><option key={n} value={n}>{n} mm</option>)}</select></label><button onClick={preview}>Export Preview</button><button onClick={()=>void exportScore('pdf')}>Print / PDF</button><button onClick={()=>void exportScore('png')}>PNG</button><button onClick={()=>void exportScore('svg')}>SVG</button></div>{showPreview&&<section className="panel"><div className="studio-tools"><strong>Print preview · {pages.length} pages</strong><button onClick={()=>setShowPreview(false)}>Close</button></div>{pages.map((xml,i)=><div key={i} style={{background:'#fff',border:'1px solid #ccc',margin:'12px auto',maxWidth:orientation==='landscape'?1000:700}}><img alt={'Print page '+(i+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml)} style={{width:'100%',display:'block'}}/></div>)}</section>}<div style={{overflowX:'auto',maxWidth:'100%'}}><div ref={host} style={{background:'#fff',color:'#202020',minWidth:960}}/>{error&&<p role="alert">Score preview: {error}</p>}</div></>;
+ },[pattern,onSelect,selectedIndex,effectiveBars,staffScale]);
+ return <><div className="studio-tools"><strong>Score Layout & Export</strong><select aria-label="Paper size" value={paper} onChange={e=>setPaper(e.target.value)}><option>A4</option><option>A3</option></select><select aria-label="Orientation" value={orientation} onChange={e=>setOrientation(e.target.value)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select><label><input type="checkbox" checked={includeHighlights} onChange={e=>setIncludeHighlights(e.target.checked)}/> Highlights</label><label><input type="checkbox" checked={includeText} onChange={e=>setIncludeText(e.target.checked)}/> Text</label><label>Preset <select defaultValue="" onChange={e=>{preset(e.target.value);e.target.value='';}}><option value="">Custom</option><option value="teaching">Teaching Sheet</option><option value="transcription">Song Transcription</option><option value="live">Live Chart</option></select></label><label><input type="checkbox" checked={autoLayout} onChange={e=>setAutoLayout(e.target.checked)}/> Auto density ({effectiveBars} bars)</label><label>Staff size <select value={staffScale} onChange={e=>setStaffScale(Number(e.target.value))}>{[85,100,115,130].map(n=><option key={n} value={n}>{n}%</option>)}</select></label><label>Author <input value={author} onChange={e=>setAuthor(e.target.value)} placeholder="Optional"/></label><label>Bars / line <select disabled={autoLayout} value={barsPerLine} onChange={e=>setBarsPerLine(Number(e.target.value))}>{[1,2,3,4,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Margin <select value={margin} onChange={e=>setMargin(Number(e.target.value))}>{[8,12,16,20].map(n=><option key={n} value={n}>{n} mm</option>)}</select></label><button onClick={preview}>Export Preview</button><button onClick={()=>void exportScore('pdf')}>Print / PDF</button><button onClick={()=>void exportScore('png')}>PNG</button><button onClick={()=>void exportScore('svg')}>SVG</button></div>{showPreview&&<section className="panel"><div className="studio-tools"><strong>Print preview · {pages.length} pages</strong><button onClick={()=>setShowPreview(false)}>Close</button></div>{pages.map((xml,i)=><div key={i} style={{background:'#fff',border:'1px solid #ccc',margin:'12px auto',maxWidth:orientation==='landscape'?1000:700}}><img alt={'Print page '+(i+1)} src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml)} style={{width:'100%',display:'block'}}/></div>)}</section>}<div style={{overflowX:'auto',maxWidth:'100%'}}><div ref={host} style={{background:'#fff',color:'#202020',minWidth:960}}/>{error&&<p role="alert">Score preview: {error}</p>}</div></>;
 }
