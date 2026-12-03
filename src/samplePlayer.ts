@@ -1,0 +1,61 @@
+export const SAMPLE_MAP: Readonly<Record<number,string>> = {
+  35:'kick',36:'kick',37:'snare_crossstick',38:'snare',39:'hand_clap',40:'snare_rimshot',
+  41:'floor_tom_2',42:'hihat_closed',43:'floor_tom_1',44:'hihat_pedal',45:'floor_tom_1',
+  46:'hihat_open',47:'tom_2',48:'tom_1',49:'crash_1',50:'high_tom_1',51:'ride_bow',
+  52:'china',53:'ride_bell',55:'splash',57:'crash_2',59:'ride_bow'
+};
+export class SamplePlayer {
+  private ctx: AudioContext | null = null;
+  private buffers = new Map<string,AudioBuffer>();
+  private active = new Set<AudioBufferSourceNode>();
+  private hats = new Set<AudioBufferSourceNode>();
+  private clicks = new Set<OscillatorNode>();
+  click(when:number,accent:boolean){
+    const ctx=this.ctx;if(!ctx)return;
+    const at=Math.max(ctx.currentTime,when),osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.frequency.value=accent?1500:1000;
+    gain.gain.setValueAtTime(0.0001,at);gain.gain.exponentialRampToValueAtTime(0.18,at+0.003);gain.gain.exponentialRampToValueAtTime(0.0001,at+0.045);
+    osc.connect(gain);gain.connect(ctx.destination);this.clicks.add(osc);
+    osc.onended=()=>{this.clicks.delete(osc);osc.disconnect();gain.disconnect();};osc.start(at);osc.stop(at+0.05);
+  }
+  stopClicks(){for(const osc of this.clicks){try{osc.stop();}catch{}}this.clicks.clear();}
+  async resume(){const ctx=this.ctx ?? (this.ctx=new AudioContext());await ctx.resume();}
+  async prepare(pitches:number[],resume=true) {
+    const ctx=this.ctx ?? (this.ctx=new AudioContext());
+    if(resume)await ctx.resume();
+    const names=[...new Set(pitches.map(p=>SAMPLE_MAP[p]).filter(Boolean))];
+    await Promise.all(names.filter(n=>!this.buffers.has(n)).map(async n=>{
+      const response=await fetch('./samples/'+n+'.wav');
+      if(!response.ok) throw new Error('Cannot load sample: '+n);
+      this.buffers.set(n,await ctx.decodeAudioData(await response.arrayBuffer()));
+    }));
+  }
+  get currentTime(){return this.ctx?.currentTime ?? 0;}
+  hit(pitch:number,velocity:number,when:number){
+    const ctx=this.ctx,buffer=this.buffers.get(SAMPLE_MAP[pitch]);
+    if(!ctx || !buffer || velocity<=0)return;
+    const at=Math.max(ctx.currentTime,when);
+    if([42,44,46].includes(pitch)){
+      for(const hat of this.hats){try{hat.stop(at);}catch{}}
+      this.hats.clear();
+    }
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=buffer;
+    gain.gain.value=0.35*Math.pow(Math.min(127,velocity)/127,1.5);
+    source.connect(gain);gain.connect(ctx.destination);
+    this.active.add(source);
+    if(pitch===46)this.hats.add(source);
+    source.onended=()=>{this.active.delete(source);this.hats.delete(source);source.disconnect();gain.disconnect();};
+    source.start(at);
+  }
+  stop(){
+    this.stopClicks();
+    for(const source of this.active){try{source.stop();}catch{}}
+    this.active.clear();this.hats.clear();
+  }
+  async dispose(){
+    this.stop();
+    const ctx=this.ctx;this.ctx=null;this.buffers.clear();
+    if(ctx && ctx.state!=='closed')await ctx.close();
+  }
+}

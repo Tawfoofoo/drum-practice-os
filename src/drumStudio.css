@@ -1,0 +1,19 @@
+.drum-studio{--mint:#B6E4CC;--orange:#FFAA66;--surface:#292E36;background:#111318;color:#FAF9F5;min-height:100dvh;max-width:1100px;margin:auto;padding:16px;box-sizing:border-box;font-family:Inter,system-ui,sans-serif;color-scheme:dark}
+.drum-studio .header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.drum-studio h1{font-size:25px;letter-spacing:-1px;margin:0;color:var(--mint)}
+.drum-studio h2{font-size:22px;overflow-wrap:anywhere}
+.drum-studio .panel{background:#1b1f26;border:1px solid #353b44;border-radius:16px;padding:16px;margin:12px 0;color:inherit}
+.drum-studio button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:44px;padding:9px 13px;margin:3px;border:1px solid #454d58;border-radius:10px;background:var(--surface);color:#FAF9F5;font:inherit;cursor:pointer;touch-action:manipulation}
+.drum-studio button.primary,.drum-studio .studio-import{background:var(--mint);color:#111318;border-color:transparent;font-weight:650}
+.drum-studio button.studio-edit,.drum-studio button[aria-pressed=true]{background:var(--orange);color:#111318;border-color:transparent}
+.drum-studio button:disabled{opacity:.4;cursor:default}
+.drum-studio button:focus-visible,.drum-studio input:focus-visible,.drum-studio select:focus-visible,.studio-import:focus-within{outline:2px solid var(--mint);outline-offset:3px}
+.drum-studio label{display:block;color:#c6ccd4;font-size:13px;margin:10px 0}
+.drum-studio input,.drum-studio select{box-sizing:border-box;background:var(--surface);color:#FAF9F5;border:1px solid #454d58;border-radius:9px;padding:10px;min-height:44px;font:inherit}
+.drum-studio .studio-import{display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:10px;cursor:pointer;position:relative}
+.drum-studio .studio-import input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.drum-studio .studio-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.drum-studio .studio-score{background:#FAF9F5;border-radius:12px;overflow:hidden;margin:12px 0;color:#202020}
+.drum-studio .studio-score svg{display:block}
+.drum-studio .studio-meta{color:#b7c0cb;font-size:13px}
+@media(max-width:600px){.drum-studio{padding:10px}.drum-studio .panel{padding:12px}.drum-studio h1{font-size:21px}}
