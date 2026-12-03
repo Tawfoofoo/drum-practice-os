@@ -1,0 +1,20 @@
+.practice-ui{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.5;letter-spacing:0}
+.practice-ui h1,.practice-ui h2,.practice-ui h3,.practice-ui h4{letter-spacing:-.025em;line-height:1.25}
+.practice-ui .header{gap:12px;align-items:center}
+.practice-ui .brand-icon{display:grid;place-items:center}
+.practice-ui .brand p{font-size:.75rem}
+.practice-ui .panel,.practice-ui .exercise,.practice-ui .hero{border-radius:14px;box-shadow:none}
+.practice-ui .panel{padding:clamp(14px,2.5vw,24px)}
+.practice-ui .exercise{gap:16px;align-items:center}
+.practice-ui .exercise h4{margin:5px 0}
+.practice-ui .exercise p{line-height:1.5}
+.practice-ui .timer,.practice-ui .bpm strong,.practice-ui .stats strong{font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.practice-ui button{min-height:44px;touch-action:manipulation}
+.practice-ui button:focus-visible,.practice-ui summary:focus-visible{outline:2px solid #29b6f6;outline-offset:3px}
+.practice-ui .nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px}
+.practice-ui .nav button.selected{font-weight:700}
+.practice-ui .practice-details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
+.practice-ui .practice-details summary::after{content:"+";margin-left:auto}
+.practice-ui .practice-details[open] summary::after{content:"−"}
+.practice-ui .hint{font-size:.8rem;line-height:1.55}
+@media(max-width:480px){.practice-ui .header h1{font-size:1.1rem}.practice-ui .header .secondary{font-size:.75rem;padding:8px}.practice-ui .nav button{font-size:10px}.practice-ui .brand{min-width:0}}
