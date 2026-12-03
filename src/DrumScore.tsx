@@ -10,7 +10,7 @@ const keys: Record<number,string> = {
 52:'c/6/x',53:'f/5/d',55:'c/6/x',57:'b/5/x',59:'f/5/x'
 };
 
-export default function DrumScore({pattern}:{pattern:MidiPattern}){
+export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:MidiPattern;onSelect?:(index:number)=>void;selectedIndex?:number}){
  const host=useRef<HTMLDivElement>(null);
  const [error,setError]=useState('');
  useEffect(()=>{
@@ -28,11 +28,13 @@ export default function DrumScore({pattern}:{pattern:MidiPattern}){
     if(b%2===0)stave.addClef('percussion');
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
     stave.setContext(context).draw();
+    const targets:{note:StaveNote;indices:number[];pitches:number[]}[]=[];
     const beams:Beam[]=[],tuplets:Tuplet[]=[];
     const marks:{note:StaveNote;open:boolean;chinaIndex:number}[]=[];
     const notes=groups.flatMap(group=>{
      const ns=group.events.map(e=>{
       const n=new StaveNote({keys:e.pitches.length?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))]:['b/4'],duration:e.duration+(e.pitches.length?'':'r'),clef:'percussion',stem_direction:1});
+      if(onSelect&&e.sourceIndices?.length)targets.push({note:n,indices:e.sourceIndices,pitches:e.pitches});
       if(e.pitches.includes(46)||e.pitches.includes(52)) marks.push({note:n,open:e.pitches.includes(46),chinaIndex:e.pitches.includes(52)?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))].indexOf('c/6/x'):-1});
       if(e.pitches.includes(52)) n.setStemLength(26);
       for(let i=0;i<e.dots;i++)Dot.buildAndAttach([n],{all:true});
@@ -51,6 +53,25 @@ export default function DrumScore({pattern}:{pattern:MidiPattern}){
     tuplets.forEach(t=>t.setContext(context).draw());
     const svg=el.querySelector('svg');
     const circle=(cx:number,cy:number,r:number)=>{if(!svg)return;const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',String(cx));c.setAttribute('cy',String(cy));c.setAttribute('r',String(r));c.setAttribute('fill','none');c.setAttribute('stroke','#202020');c.setAttribute('stroke-width','1');svg.appendChild(c);};
+    if(svg&&onSelect){
+     for(const target of targets){
+      const mapped=[...new Set(target.pitches.map(p=>keys[p]??'c/5'))];
+      mapped.forEach((key,i)=>{
+       const indices=target.indices.filter(j=>(keys[pattern.notes[j].pitch]??'c/5')===key);
+       const y=target.note.getYs()[i];if(!Number.isFinite(y)||!indices.length)return;
+       const hit=document.createElementNS('http://www.w3.org/2000/svg','rect');
+       hit.setAttribute('x',String(target.note.getAbsoluteX()-5));hit.setAttribute('y',String(y-5));
+       hit.setAttribute('width','22');hit.setAttribute('height','10');hit.setAttribute('rx','3');
+       hit.setAttribute('fill',indices.includes(selectedIndex)?'#FFAA6680':'transparent');
+       hit.setAttribute('stroke',indices.includes(selectedIndex)?'#B66A25':'none');
+       hit.setAttribute('role','button');hit.setAttribute('tabindex','0');hit.setAttribute('aria-label','Select drum note');
+       hit.style.cursor='pointer';
+       const choose=()=>onSelect(indices[(indices.indexOf(selectedIndex)+1)%indices.length]);
+       hit.addEventListener('click',choose);hit.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});
+       svg.appendChild(hit);
+      });
+     }
+    }
     for(const m of marks){
      if(m.open) circle(m.note.getStemX(),m.note.getStemExtents().topY-9,2.8);
      if(m.chinaIndex>=0) circle(m.note.getAbsoluteX()+5,m.note.getYs()[m.chinaIndex],6.5);
@@ -58,6 +79,6 @@ export default function DrumScore({pattern}:{pattern:MidiPattern}){
    });
   }catch(e){el.replaceChildren();setError(e instanceof Error?e.message:String(e));}
   return ()=>{el.replaceChildren();};
- },[pattern]);
+ },[pattern,onSelect,selectedIndex]);
  return <div style={{overflowX:'auto',maxWidth:'100%'}}><div ref={host} style={{background:'#fff',color:'#202020',minWidth:960}}/>{error&&<p role="alert">Score preview: {error}</p>}</div>;
 }
