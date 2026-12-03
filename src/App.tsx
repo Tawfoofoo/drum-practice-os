@@ -13,6 +13,7 @@ import {
   plan, recent, todayKey
 } from './engine';
 
+import './practiceUI.css';
 import { Metronome } from './metronome';
 import Curriculum from './Curriculum';
 import DrumStudio from './DrumStudio';
@@ -461,16 +462,16 @@ export default function App() {
 
   if(studio) return <DrumStudio onBack={()=>setStudio(false)}/>;
   return (
-    <div className="app">
+    <div className="app practice-ui">
       <header className="header">
         <div className="brand">
-          <div className="brand-icon">🥁</div>
+          <div className="brand-icon"><Music2 size={24}/></div>
           <div>
             <h1>Drum Practice OS</h1>
-            <p>Adaptive Practice Studio · V2</p>
+            <p>Practice & Teaching</p>
           </div>
         </div>
-        <button className="secondary" onClick={()=>{metro.current.stop();setClicking(false);setStudio(true);}}>Drum Studio</button>
+        <button className="secondary" onClick={()=>{metro.current.stop();setClicking(false);setStudio(true);}}><Edit3 size={18}/> Drum Studio</button>
       </header>
 
       {message && (
@@ -491,7 +492,7 @@ export default function App() {
               setActive(null);
             }}
           >
-            ← กลับไปหน้าแรก
+            ← Today
           </button>
 
           <section className="hero">
@@ -506,10 +507,10 @@ export default function App() {
               {String(Math.floor(seconds / 60)).padStart(2, '0')}:
               {String(seconds % 60).padStart(2, '0')}
             </div>
-            <p>เวลาซ้อมจริง</p>
+            <p>Elapsed time</p>
             <button className="primary" onClick={toggleTimer}>
               {running ? <Pause size={18} /> : <Play size={18} />}
-              {running ? 'หยุดชั่วคราว' : 'เริ่ม / ซ้อมต่อ'}
+              {running ? 'Pause' : 'Start / Resume'}
             </button>
           </section>
 
@@ -556,7 +557,7 @@ export default function App() {
               </label>
 
               <button className="secondary" onClick={toggleClick}>
-                {clicking ? 'หยุด Click' : 'เปิด Click'}
+                <Volume2 size={18}/> {clicking ? 'Stop click' : 'Start click'}
               </button>
             </div>
 
@@ -684,16 +685,14 @@ export default function App() {
                 ))}
               </div>
 
-              <section className="panel">
-                <div className="section-head">
-                  <h3><Activity size={19} /> Adaptive Rules</h3>
-                </div>
+              <details className="panel practice-details">
+                <summary><Activity size={19}/> Adaptive Rules</summary>
                 <p className="hint">
                   ผ่าน 3 ครั้งติดกัน (≥95%, ผิด ≤2, BPM ถึงเป้า)
                   → +5 BPM · ต่ำกว่า 85% สองครั้งติด → −5 BPM
                   · มิฉะนั้นคงเดิม
                 </p>
-              </section>
+              </details>
             </>
           )}
 
@@ -1134,6 +1133,7 @@ export default function App() {
           ] as const).map(t => (
             <button
               key={t.key}
+              aria-current={tab === t.key ? "page" : undefined}
               className={tab === t.key ? 'selected' : ''}
               onClick={() => setTab(t.key)}
             >
