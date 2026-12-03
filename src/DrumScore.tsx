@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, GraceNote, GraceNoteGroup, Annotation } from 'vexflow';
+import { Renderer, Stave, Barline, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, GraceNote, GraceNoteGroup, Annotation } from 'vexflow';
 import type { MidiPattern, DrumNote } from './midi';
 import { quantizeScore } from './notationEngine';
 
@@ -57,7 +57,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
     const previous=entries[entries.length-1];
     const annotated=groups.some(g=>g.events.some(e=>(e.sourceIndices??[]).some(j=>{const n=pattern.notes[j] as AnnotatedNote;return n.highlight||n.scoreText||n.dynamic;})));
     const rest=groups.every(g=>g.events.every(e=>!e.pitches.length));
-    if(scoreMode==='compact'&&!annotated&&previous&&!markerBars.has(i)&&(i+(pattern.scoreBarOffset??0))%8!==0&&previous.count<8&&signature(previous.groups)===signature(groups))previous.count++;
+    if(scoreMode==='compact'&&!annotated&&previous&&!markerBars.has(previous.first)&&!markerBars.has(i)&&(i+(pattern.scoreBarOffset??0))%8!==0&&previous.count<8&&signature(previous.groups)===signature(groups))previous.count++;
     else entries.push({groups,first:i,count:1,rest});
    }
    const bars=entries.map(e=>e.groups);
@@ -70,9 +70,15 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
     const stave=new Stave(x,y,barWidth-(entries[b].count>1&&!entries[b].rest?100:0));
     if(b%effectiveBars===0)stave.addClef('percussion');
     if(b===0)stave.addTimeSignature(pattern.numerator+'/'+pattern.denominator);
+    const localMarks=(pattern.studioMarkers??[]).filter(m=>Math.floor(m.tick/span)===entries[b].first);
+    if(localMarks.some(m=>m.name==='𝄆'))stave.setBegBarType(Barline.type.REPEAT_BEGIN);
+    if(localMarks.some(m=>m.name==='𝄇'))stave.setEndBarType(Barline.type.REPEAT_END);
     stave.setContext(context).draw();
     const entry=entries[b];const barLabel=document.createElementNS('http://www.w3.org/2000/svg','text');barLabel.setAttribute('x',String(x+8));barLabel.setAttribute('y',String(y-8));barLabel.setAttribute('font-size','12');barLabel.setAttribute('fill','#202020');barLabel.textContent=entry.count>1?(entry.first+1+(pattern.scoreBarOffset??0))+'–'+(entry.first+entry.count+(pattern.scoreBarOffset??0)):String(entry.first+1+(pattern.scoreBarOffset??0));el.querySelector('svg')?.appendChild(barLabel);
-    for(const marker of (pattern.studioMarkers??[]).filter(m=>Math.floor(m.tick/span)===entry.first)){const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.setAttribute('x',String(x+48));t.setAttribute('y',String(y-8));t.setAttribute('font-size','17');t.setAttribute('font-weight','bold');t.setAttribute('fill','#111');t.textContent=marker.name;el.querySelector('svg')?.appendChild(t);}
+    const performanceNames=new Set(['𝄆','𝄇','𝄋','𝄌','𝄐','rit.','accel.','a tempo','Fine','D.S. al Coda','D.C. al Coda','To Coda','Tacet','Swing','Straight','Half Time','Double Time']);
+    const textMark=(name:string,mx:number,my:number,size:number,italic=false)=>{const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.setAttribute('x',String(mx));t.setAttribute('y',String(my));t.setAttribute('font-size',String(size));t.setAttribute('font-weight','bold');t.setAttribute('fill','#111');if(italic)t.setAttribute('font-style','italic');t.textContent=name;el.querySelector('svg')?.appendChild(t);};
+    localMarks.filter(m=>!performanceNames.has(m.name)).forEach((m,i)=>textMark(m.name,x+48,y-8-i*18,17));
+    localMarks.filter(m=>performanceNames.has(m.name)&&!['𝄆','𝄇','𝄐'].includes(m.name)).forEach((m,i)=>{const mx=x+35+(barWidth-70)*Math.max(0,Math.min(1,(m.tick-entry.first*span)/span));textMark(m.name,mx,y+135+i*16,['𝄋','𝄌'].includes(m.name)?24:15,['rit.','accel.','a tempo'].includes(m.name));});
     if(entry.rest&&entry.count>1){
      const svg=el.querySelector('svg');if(svg){const ns='http://www.w3.org/2000/svg';const cy=stave.getYForLine(2),left=x+barWidth*.28,right=x+barWidth*.85;const line=document.createElementNS(ns,'path');line.setAttribute('d',`M${left} ${cy-9} V${cy+9} M${left} ${cy} H${right} M${right} ${cy-9} V${cy+9}`);line.setAttribute('stroke','#111');line.setAttribute('stroke-width','4');line.setAttribute('fill','none');svg.appendChild(line);const n=document.createElementNS(ns,'text');n.setAttribute('x',String((left+right)/2));n.setAttribute('y',String(stave.getYForLine(0)-10));n.setAttribute('text-anchor','middle');n.setAttribute('font-size','26');n.setAttribute('font-weight','bold');n.setAttribute('fill','#111');n.textContent=String(entry.count);svg.appendChild(n);}return;
     }
@@ -104,6 +110,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1}:{pattern:M
      if(group.tuplet)tuplets.push(new Tuplet(ns,{num_notes:group.tuplet,notes_occupied:group.tuplet*2/3,bracketed:short.length!==ns.length||ns[0].isRest()||ns[ns.length-1].isRest(),ratioed:false}));
      return ns;
     });
+    for(const m of localMarks.filter(m=>m.name==='𝄐')){const nearest=targets.reduce<typeof targets[number]|undefined>((best,t)=>!best||Math.abs(pattern.notes[t.indices[0]].tick-m.tick)<Math.abs(pattern.notes[best.indices[0]].tick-m.tick)?t:best,undefined);if(nearest)nearest.note.addModifier(new Articulation('a@a'),0);else if(notes.length)notes[0].addModifier(new Articulation('a@a'),0);}
     const voice=new Voice({num_beats:pattern.numerator,beat_value:pattern.denominator}).setStrict(false).addTickables(notes);
     new Formatter().joinVoices([voice]).formatToStave([voice],stave);
     voice.draw(context,stave);
