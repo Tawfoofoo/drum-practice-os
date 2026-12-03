@@ -15,6 +15,7 @@ import {
 
 import { Metronome } from './metronome';
 import Curriculum from './Curriculum';
+import DrumStudio from './DrumStudio';
 import AudioInputTest from './AudioInputTest';
 import {load as loadKits} from './DrumKitSetup';
 import type {MidiPattern} from './midi';
@@ -111,6 +112,7 @@ const id = () =>
   `${Date.now()}-${Math.random()}`;
 
 export default function App() {
+  const [studio,setStudio]=useState(false);
   const [tab, setTab] = useState<Tab>('home');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
@@ -457,6 +459,7 @@ export default function App() {
     URL.revokeObjectURL(url);
   }
 
+  if(studio) return <DrumStudio onBack={()=>setStudio(false)}/>;
   return (
     <div className="app">
       <header className="header">
@@ -467,7 +470,7 @@ export default function App() {
             <p>Adaptive Practice Studio · V2</p>
           </div>
         </div>
-        <span className="offline">Local-first</span>
+        <button className="secondary" onClick={()=>{metro.current.stop();setClicking(false);setStudio(true);}}>Drum Studio</button>
       </header>
 
       {message && (
