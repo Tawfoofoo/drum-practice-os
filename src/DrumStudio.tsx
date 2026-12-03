@@ -1,4 +1,6 @@
 import {useState} from 'react';
+import {ArrowLeft,ArrowRight,Undo2,Redo2,Save,Upload,Plus,Minus,Trash2} from 'lucide-react';
+import './drumStudio.css';
 import {parseMidi,drumName,type MidiPattern,type DrumNote} from './midi';
 import DrumScore from './DrumScore';
 
@@ -22,18 +24,18 @@ export default function DrumStudio({onBack}:{onBack:()=>void}){
  const step=p?p.ppq/grid:120;
  function edit(patch:Partial<DrumNote>){if(!p||selected<0)return;commit({...p,notes:p.notes.map((n,i)=>i===selected?{...n,...patch}:n).sort((a,b)=>a.tick-b.tick)});}
  function download(){if(!p)return;const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,pattern:p},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='drum-studio.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
- return <main className="app"><header className="header"><h1>Drum Studio</h1><button className="secondary" onClick={onBack}>Practice</button></header>
- <section className="panel"><label>Import drum MIDI<input type="file" accept=".mid,.midi" onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label>{error&&<p role="alert">{error}</p>}</section>
- {p&&<><section className="panel"><h2>{p.name}</h2><p>{p.bpm} BPM · {p.numerator}/{p.denominator} · {p.notes.length} notes</p>
- <button disabled={!past.length} onClick={()=>{setFuture(x=>[p,...x]);setP(past[past.length-1]);setPast(x=>x.slice(0,-1));setSelected(-1);}}>Undo</button> <button disabled={!future.length} onClick={()=>{setPast(x=>[...x,p]);setP(future[0]);setFuture(x=>x.slice(1));setSelected(-1);}}>Redo</button> <button onClick={download}>Save JSON</button>
- <p><button disabled={bar===0} onClick={()=>{setBar(b=>b-1);setSelected(-1);}}>−</button> Bar {bar+1} / {Math.max(count,bar+1)} <button onClick={()=>{setBar(b=>b+1);setSelected(-1);}}>+</button></p>
- <DrumScore pattern={{...p,notes:visible.map(({n})=>({...n,tick:n.tick-start}))}}/>
+ return <main className="app drum-studio"><header className="header"><h1>drum.studio</h1><button className="secondary" onClick={onBack}><ArrowLeft size={18}/> Practice</button></header>
+ <section className="panel"><label className="studio-import"><Upload size={18}/> Import MIDI<input type="file" accept=".mid,.midi" onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label>{error&&<p role="alert">{error}</p>}</section>
+ {p&&<><section className="panel"><h2>{p.name}</h2><p className="studio-meta">{p.bpm} BPM · {p.numerator}/{p.denominator} · {p.notes.length} notes</p>
+ <div className="studio-tools"><button aria-label="Undo" title="Undo" disabled={!past.length} onClick={()=>{setFuture(x=>[p,...x]);setP(past[past.length-1]);setPast(x=>x.slice(0,-1));setSelected(-1);}}><Undo2 size={20}/></button> <button aria-label="Redo" title="Redo" disabled={!future.length} onClick={()=>{setPast(x=>[...x,p]);setP(future[0]);setFuture(x=>x.slice(1));setSelected(-1);}}><Redo2 size={20}/></button> <button className="primary" onClick={download}><Save size={18}/> Save JSON</button></div>
+ <p><button aria-label="Previous bar" disabled={bar===0} onClick={()=>{setBar(b=>b-1);setSelected(-1);}}><Minus size={18}/></button> Bar {bar+1} / {Math.max(count,bar+1)} <button aria-label="Next bar" onClick={()=>{setBar(b=>b+1);setSelected(-1);}}><Plus size={18}/></button></p>
+ <div className="studio-score"><DrumScore pattern={{...p,notes:visible.map(({n})=>({...n,tick:n.tick-start}))}}/></div>
  <label>Grid<select value={grid} onChange={e=>setGrid(Number(e.target.value))}>{[1,2,3,4,6,8,12].map(g=><option key={g} value={g}>{g===1?'Quarter':g===2?'8th':g===3?'8th triplet':g===4?'16th':g===6?'16th triplet':g===8?'32nd':'32nd triplet'}</option>)}<option value={1.5}>Quarter triplet</option></select></label>
  <label>Instrument<select value={pitch} onChange={e=>setPitch(Number(e.target.value))}>{pitches.map(n=><option key={n} value={n}>{drumName(n)} ({n})</option>)}</select></label>
  <label>Position (quarter beats from bar start)<input type="number" min="0" max={span/p.ppq} step={1/grid} value={beat} onChange={e=>setBeat(Number(e.target.value))}/></label>
- <button disabled={!Number.isFinite(beat)||beat<0||beat*p.ppq>=span} onClick={()=>commit({...p,notes:[...p.notes,{tick:Math.round(start+beat*p.ppq),pitch,velocity:90,duration:Math.max(1,Math.round(step))}].sort((a,b)=>a.tick-b.tick)})}>+ Note</button>
+ <button className="studio-edit" disabled={!Number.isFinite(beat)||beat<0||beat*p.ppq>=span} onClick={()=>commit({...p,notes:[...p.notes,{tick:Math.round(start+beat*p.ppq),pitch,velocity:90,duration:Math.max(1,Math.round(step))}].sort((a,b)=>a.tick-b.tick)})}><Plus size={18}/> Note</button>
  <button onClick={()=>commit({...p,notes:p.notes.map(n=>n.tick>=start&&n.tick<start+span?{...n,tick:Math.round(start+Math.min(span-1,Math.round((n.tick-start)/step)*step))}:n).sort((a,b)=>a.tick-b.tick)})}>Quantize bar</button>
- </section><section className="panel"><h3>Notes in bar</h3>{visible.map(({n,i})=><button key={i} className={selected===i?'primary':'secondary'} onClick={()=>setSelected(i)}>{drumName(n.pitch)} · {((n.tick-start)/p.ppq+1).toFixed(3)}</button>)}
- {selected>=0&&p.notes[selected]&&<div><p>Selected: {drumName(p.notes[selected].pitch)}</p><button onClick={()=>edit({pitch})}>Change instrument</button> <button onClick={()=>edit({duration:Math.max(1,Math.round(step))})}>Set duration</button> <button onClick={()=>edit({tick:Math.max(0,Math.round(p.notes[selected].tick-step))})}>←</button> <button onClick={()=>edit({tick:Math.round(p.notes[selected].tick+step)})}>→</button> <button onClick={()=>commit({...p,notes:p.notes.filter((_,i)=>i!==selected)})}>Delete</button></div>}</section></>}
+ </section><section className="panel"><h3>Notes in bar</h3>{visible.map(({n,i})=><button key={i} aria-pressed={selected===i} className={selected===i?'primary':'secondary'} onClick={()=>setSelected(i)}>{drumName(n.pitch)} · {((n.tick-start)/p.ppq+1).toFixed(3)}</button>)}
+ {selected>=0&&p.notes[selected]&&<div><p>Selected: {drumName(p.notes[selected].pitch)}</p><button onClick={()=>edit({pitch})}>Change instrument</button> <button onClick={()=>edit({duration:Math.max(1,Math.round(step))})}>Set duration</button> <button onClick={()=>edit({tick:Math.max(0,Math.round(p.notes[selected].tick-step))})}><ArrowLeft size={18}/></button> <button onClick={()=>edit({tick:Math.round(p.notes[selected].tick+step)})}><ArrowRight size={18}/></button> <button onClick={()=>commit({...p,notes:p.notes.filter((_,i)=>i!==selected)})}><Trash2 size={18}/> Delete</button></div>}</section></>}
  </main>;
 }
