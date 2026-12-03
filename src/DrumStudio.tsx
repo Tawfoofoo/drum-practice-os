@@ -5,6 +5,7 @@ import {parseMidi,drumName,type MidiPattern,type DrumNote} from './midi';
 import {writeDrumMidi} from './studioMidiExport';
 import StudioPianoRoll from './StudioPianoRoll';
 import {barAt,changeMeter} from './studioMeter';
+import StudioPlayback from './StudioPlayback';
 import DrumScore from './DrumScore';
 
 const pitches=[36,38,37,40,42,44,46,50,48,47,43,41,49,57,51,53,52,55];
@@ -35,6 +36,7 @@ export default function DrumStudio({onBack}:{onBack:()=>void}){
  return <main className="app drum-studio"><header className="header"><h1>drum.studio</h1><button className="secondary" onClick={onBack}><ArrowLeft size={18}/> Practice</button></header>
  <section className="panel"><label className="studio-import"><Upload size={18}/> Import MIDI / Project<input type="file" accept=".mid,.midi,.json" onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label>{error&&<p role="alert">{error}</p>}</section>
  {p&&<><section className="panel"><h2>{p.name}</h2><p className="studio-meta">{p.bpm} BPM · {meter.numerator}/{meter.denominator} · {p.notes.length} notes</p>
+ <StudioPlayback pattern={p} start={start} span={span} onBar={tick=>{let b=0;while(barAt(p,b).start<tick&&b<10000)b++;setBar(b);setSelected(-1);}}/>
  <div className="studio-tools"><button aria-label="Undo" title="Undo" disabled={!past.length} onClick={()=>{setFuture(x=>[p,...x]);setP(past[past.length-1]);setPast(x=>x.slice(0,-1));setSelected(-1);}}><Undo2 size={20}/></button> <button aria-label="Redo" title="Redo" disabled={!future.length} onClick={()=>{setPast(x=>[...x,p]);setP(future[0]);setFuture(x=>x.slice(1));setSelected(-1);}}><Redo2 size={20}/></button> <button className="primary" onClick={download}><Save size={18}/> Save Project</button><button onClick={exportMidi}>Export MIDI</button></div>
  <p><button aria-label="Previous bar" disabled={bar===0} onClick={()=>{setBar(b=>b-1);setSelected(-1);}}><Minus size={18}/></button> Bar {count} <button aria-label="Next bar" onClick={()=>{setBar(b=>b+1);setSelected(-1);}}><Plus size={18}/></button></p>
  <div className="studio-tools"><label>Meter<select value={meter.numerator+'/'+meter.denominator} onChange={e=>{const [n,d]=e.target.value.split('/').map(Number);commit(changeMeter(p,bar,n,d,false));}}>{[...new Set([meter.numerator+'/'+meter.denominator,'2/4','3/4','4/4','5/4','7/4','3/8','5/8','6/8','7/8','9/8','12/8'])].map(m=><option key={m}>{m}</option>)}</select></label><label>One bar only<select value="" onChange={e=>{if(e.target.value){const [n,d]=e.target.value.split('/').map(Number);commit(changeMeter(p,bar,n,d,true));}}}><option value="">Choose</option>{['2/4','3/4','4/4','5/4','6/8','7/8','12/8'].map(m=><option key={m}>{m}</option>)}</select></label></div>
