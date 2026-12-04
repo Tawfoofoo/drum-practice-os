@@ -41,7 +41,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
  const [autoLayout,setAutoLayout]=useState(true);
  const splitVoices=false;
  const [scoreMode,setScoreMode]=useState<'full'|'compact'>('full');
- const [staffScale,setStaffScale]=useState(100);const [editorZoom,setEditorZoom]=useState(1);const zoomFrame=useRef(0);const liveZoom=useRef(1);const pan=useRef<{x:number;y:number}|null>(null);const fingers=useRef(new Map<number,{x:number;y:number}>());const pinch=useRef<{distance:number;zoom:number}|null>(null);const drag=useRef<{ids:number[];tick:number;x:number;y:number;ready:boolean;moved:boolean}|null>(null);
+ const [staffScale,setStaffScale]=useState(100);const [editorZoom,setEditorZoom]=useState(1.25);const zoomFrame=useRef(0);const liveZoom=useRef(1.25);const pan=useRef<{x:number;y:number}|null>(null);const fingers=useRef(new Map<number,{x:number;y:number}>());const pinch=useRef<{distance:number;zoom:number}|null>(null);const drag=useRef<{ids:number[];tick:number;x:number;y:number;ready:boolean;moved:boolean}|null>(null);
  const [author,setAuthor]=useState('');
  const effectiveBars=autoLayout?Math.max(4,Math.min(8,Math.floor(96/Math.max(10,...quantizeScore(pattern).map(bar=>bar.reduce((sum,g)=>sum+g.events.length,0)))))):barsPerLine;
  function preset(value:string){if(value==='teaching'){setPaper('A4');setOrientation('portrait');setMargin(16);setBarsPerLine(4);setAutoLayout(false);setStaffScale(100);}else if(value==='transcription'){setPaper('A4');setOrientation('landscape');setMargin(12);setAutoLayout(true);setStaffScale(100);}else if(value==='live'){setPaper('A4');setOrientation('portrait');setMargin(8);setBarsPerLine(4);setAutoLayout(false);setStaffScale(115);}}
