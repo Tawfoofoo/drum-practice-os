@@ -2,8 +2,8 @@ import {useRef,useState} from 'react';
 import {MousePointer2,Pencil,Lasso,Scan} from 'lucide-react';
 import {drumName,type DrumNote} from './midi';
 type Item={n:DrumNote;i:number};
-type Props={cursor?:number;onCursor?:(tick:number)=>void;undo?:()=>void;redo?:()=>void;items:Item[];pitches:number[];start:number;span:number;step:number;selected:number;onSelect:(i:number)=>void;onMove:(i:number,tick:number,pitch:number)=>void;onAdd:(tick:number,pitch:number)=>void;onDelete?:(i:number)=>void;onMenu?:(ids:number[],tick:number)=>void;barLines?:{tick:number;label:string;beatTicks?:number;beats?:number}[];group?:number[];onGroup?:(ids:number[])=>void};
-export default function StudioPianoRoll({cursor,onCursor,undo,redo,items,pitches,start,span,step,selected,onSelect,onMove,onAdd,onDelete,onMenu,barLines=[],group=[],onGroup}:Props){
+type Props={sharedLasso?:boolean;onLassoChange?:(value:boolean)=>void;cursor?:number;onCursor?:(tick:number)=>void;undo?:()=>void;redo?:()=>void;items:Item[];pitches:number[];start:number;span:number;step:number;selected:number;onSelect:(i:number)=>void;onMove:(i:number,tick:number,pitch:number)=>void;onAdd:(tick:number,pitch:number)=>void;onDelete?:(i:number)=>void;onMenu?:(ids:number[],tick:number)=>void;barLines?:{tick:number;label:string;beatTicks?:number;beats?:number}[];group?:number[];onGroup?:(ids:number[])=>void};
+export default function StudioPianoRoll({cursor,onCursor,undo,redo,items,pitches,start,span,step,selected,onSelect,onMove,onAdd,onDelete,onMenu,barLines=[],group=[],onGroup,sharedLasso,onLassoChange}:Props){
  const lanes=[...new Set([...pitches,...items.map(x=>x.n.pitch)])].reverse();
  const [zoom,setZoom]=useState(1);
  const fingerPan=useRef<{id:number;x:number;y:number;left:number;top:number}|null>(null);
@@ -11,7 +11,7 @@ export default function StudioPianoRoll({cursor,onCursor,undo,redo,items,pitches
  const pinch=useRef<{distance:number;zoom:number}|null>(null);
  const [draw,setDraw]=useState(false);
  const [pencilOnly,setPencilOnly]=useState(true);
- const [lasso,setLasso]=useState(false);const points=useRef<{x:number;y:number}[]>([]);const [outline,setOutline]=useState<{x:number;y:number}[]>([]);
+ const [localLasso,setLocalLasso]=useState(false);const lasso=sharedLasso??localLasso;const setLasso=(value:boolean|((v:boolean)=>boolean))=>{const next=typeof value==='function'?value(lasso):value;setLocalLasso(next);onLassoChange?.(next);};const points=useRef<{x:number;y:number}[]>([]);const [outline,setOutline]=useState<{x:number;y:number}[]>([]);
  const hold=useRef<ReturnType<typeof setTimeout>|null>(null);const held=useRef(false);function cancelHold(){if(hold.current!==null)clearTimeout(hold.current);hold.current=null;}
  const drag=useRef<{i:number;x:number;y:number;tick:number;row:number;width:number}|null>(null);
  const [preview,setPreview]=useState<{i:number;tick:number;row:number}|null>(null);
