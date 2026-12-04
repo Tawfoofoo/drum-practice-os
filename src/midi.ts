@@ -6,6 +6,18 @@ export type DrumNote = {
   velocity: number;
   articulation?: ('accent'|'marcato'|'ghost'|'flam'|'drag')[];
   sticking?: 'R'|'L'|'K';
+  dynamic?: string;
+  highlight?: string;
+  highlightOpacity?: number;
+  highlightMode?: 'note'|'vertical'|'phrase'|'bar';
+  highlightWidth?: number;
+  scoreText?: string;
+  scoreTextSize?: number;
+  scoreTextColor?: string;
+  scoreTextFont?: string;
+  scoreTextBold?: boolean;
+  scoreTextItalic?: boolean;
+  scoreTextPosition?: string;
 };
 
 export type MidiPattern = {
