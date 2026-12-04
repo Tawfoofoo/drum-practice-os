@@ -17,3 +17,5 @@
 .drum-studio .studio-score svg{display:block}
 .drum-studio .studio-meta{color:#b7c0cb;font-size:13px}
 @media(max-width:600px){.drum-studio{padding:10px}.drum-studio .panel{padding:12px}.drum-studio h1{font-size:21px}}
+
+.drum-studio .studio-project-actions > button.primary,.drum-studio .studio-project-actions > .studio-import{box-sizing:border-box;min-height:44px!important;height:44px;padding:8px 12px!important;margin:0;font-size:13px!important;line-height:1.2;justify-content:center;white-space:nowrap}
