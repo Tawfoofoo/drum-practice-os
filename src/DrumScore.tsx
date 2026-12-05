@@ -84,7 +84,8 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
   if(g.moved){
    const bounds=poly.reduce((r,p)=>({left:Math.min(r.left,p.x),right:Math.max(r.right,p.x),top:Math.min(r.top,p.y),bottom:Math.max(r.bottom,p.y)}),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
    const screenHits=new Set<Element>();
-   const scoreRect=g.svg.getBoundingClientRect();
+   const scoreSvg=host.current?.querySelector('svg');
+   const scoreRect=scoreSvg?.getBoundingClientRect()??{left:0,right:0,top:0,bottom:0};
    const left=Math.max(0,scoreRect.left,bounds.left);
    const right=Math.min(window.innerWidth,scoreRect.right,bounds.right);
    const top=Math.max(0,scoreRect.top,bounds.top);
