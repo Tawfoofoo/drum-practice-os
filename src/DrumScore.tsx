@@ -37,11 +37,15 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
  function appendPoint(e:PointerEvent<HTMLDivElement>){
   const g=gesture.current;
   if(!g||e.pointerId!==g.pointer)return;
-  const matrix=g.svg.getScreenCTM();
-  if(!matrix||!g.svg.isConnected){cancelLasso();return;}
+  const rect=g.svg.getBoundingClientRect();
+  const view=g.svg.viewBox.baseVal;
+  if(!g.svg.isConnected||rect.width<=0||rect.height<=0||view.width<=0||view.height<=0){cancelLasso();return;}
+  // Safari on iPad does not consistently include CSS zoom in getScreenCTM().
+  // Map the Pencil position through the rendered SVG rectangle instead.
   const pt=g.svg.createSVGPoint();
-  pt.x=e.clientX;pt.y=e.clientY;
-  g.outline.points.appendItem(pt.matrixTransform(matrix.inverse()));
+  pt.x=view.x+(e.clientX-rect.left)*view.width/rect.width;
+  pt.y=view.y+(e.clientY-rect.top)*view.height/rect.height;
+  g.outline.points.appendItem(pt);
   if(Math.hypot(e.clientX-g.startX,e.clientY-g.startY)>=8)g.moved=true;
  }
  function beginLasso(e:PointerEvent<HTMLDivElement>){
