@@ -85,8 +85,28 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
    const bounds=poly.reduce((r,p)=>({left:Math.min(r.left,p.x),right:Math.max(r.right,p.x),top:Math.min(r.top,p.y),bottom:Math.max(r.bottom,p.y)}),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
    selected=targets.filter(el=>{
     const {left:x,top:y,width,height}=el.getBoundingClientRect();
+    if(el.hasAttribute('data-note-indices')){
+     const centers=[{x:x+width/2,y:y+height/2}];
+     const svg=el.ownerSVGElement;
+     if(svg){
+      const box=el.getBBox(),view=svg.viewBox.baseVal,rect=svg.getBoundingClientRect();
+      if(view.width>0&&view.height>0&&rect.width>0&&rect.height>0){
+       centers.push({
+        x:rect.left+(box.x+box.width/2-view.x)*rect.width/view.width,
+        y:rect.top+(box.y+box.height/2-view.y)*rect.height/view.height
+       });
+      }
+      const matrix=svg.getScreenCTM();
+      if(matrix){
+       const point=svg.createSVGPoint();
+       point.x=box.x+box.width/2;
+       point.y=box.y+box.height/2;
+       centers.push(point.matrixTransform(matrix));
+      }
+     }
+     return centers.some(p=>inside(p.x,p.y));
+    }
     if(width<=0||height<=0||x>bounds.right||x+width<bounds.left||y>bounds.bottom||y+height<bounds.top)return false;
-    if(el.hasAttribute('data-note-indices')&&inside(x+width/2,y+height/2))return true;
     let hits=0;
     for(let i=0;i<10;i++)for(let j=0;j<10;j++){
      if(inside(x+(i+.5)*width/10,y+(j+.5)*height/10)&&++hits>=30)return true;
