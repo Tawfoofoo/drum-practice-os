@@ -27,39 +27,41 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
  const held=useRef(false);
  function cancelHold(){if(hold.current!==null)clearTimeout(hold.current);hold.current=null;}
  useEffect(()=>()=>{if(hold.current!==null)clearTimeout(hold.current);},[]);
- const gesture=useRef<{pointer:number;svg:SVGSVGElement;outline:SVGPolygonElement;startX:number;startY:number;moved:boolean}|null>(null);
+ const gesture=useRef<{pointer:number;layer:SVGSVGElement;outline:SVGPolygonElement;points:{x:number;y:number}[];startX:number;startY:number;moved:boolean}|null>(null);
  const selectable='[data-note-indices],[data-annotation-indices],[data-marker-index],[data-mark-key]';
  function point(e:PointerEvent<HTMLDivElement>){return {x:e.clientX,y:e.clientY};}
  function cancelLasso(){
-  gesture.current?.outline.remove();
+  gesture.current?.layer.remove();
   gesture.current=null;
  }
  function appendPoint(e:PointerEvent<HTMLDivElement>){
   const g=gesture.current;
   if(!g||e.pointerId!==g.pointer)return;
-  const rect=g.svg.getBoundingClientRect();
-  const view=g.svg.viewBox.baseVal;
-  if(!g.svg.isConnected||rect.width<=0||rect.height<=0||view.width<=0||view.height<=0){cancelLasso();return;}
-  // Safari on iPad does not consistently include CSS zoom in getScreenCTM().
-  // Map the Pencil position through the rendered SVG rectangle instead.
-  const pt=g.svg.createSVGPoint();
-  pt.x=view.x+(e.clientX-rect.left)*view.width/rect.width;
-  pt.y=view.y+(e.clientY-rect.top)*view.height/rect.height;
+  const p=point(e);
+  g.points.push(p);
+  const rect=g.layer.getBoundingClientRect();
+  const pt=g.layer.createSVGPoint();
+  pt.x=p.x-rect.left;
+  pt.y=p.y-rect.top;
   g.outline.points.appendItem(pt);
   if(Math.hypot(e.clientX-g.startX,e.clientY-g.startY)>=8)g.moved=true;
  }
+ useEffect(()=>cancelLasso,[]);
  function beginLasso(e:PointerEvent<HTMLDivElement>){
-  if(fingers.current.size)return;
-  const svg=host.current?.querySelector('svg');
-  if(!svg)return;
+  if(!host.current)return;
+  // Keep the pen trace outside the zoomed score, in viewport CSS pixels.
+  const layer=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  layer.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9998';
+  layer.setAttribute('aria-hidden','true');
+  document.body.appendChild(layer);
   const outline=document.createElementNS('http://www.w3.org/2000/svg','polygon');
   outline.setAttribute('data-selection-overlay','1');
   outline.setAttribute('pointer-events','none');
   outline.setAttribute('fill','#ffaa6622');
   outline.setAttribute('stroke','#e87924');
   outline.setAttribute('stroke-dasharray','5 4');
-  svg.appendChild(outline);
-  gesture.current={pointer:e.pointerId,svg,outline,startX:e.clientX,startY:e.clientY,moved:false};
+  layer.appendChild(outline);
+  gesture.current={pointer:e.pointerId,layer,outline,points:[],startX:e.clientX,startY:e.clientY,moved:false};
   e.currentTarget.setPointerCapture(e.pointerId);
   appendPoint(e);
  }
@@ -67,9 +69,9 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
   appendPoint(e);
   const g=gesture.current;
   if(!g||g.pointer!==e.pointerId)return;
-  const poly=Array.from(g.outline.points);
+  const poly=g.points;
   cancelLasso();
-  const targets=Array.from(g.svg.querySelectorAll<SVGGraphicsElement>(selectable));
+  const targets=Array.from(host.current?.querySelectorAll<SVGGraphicsElement>(selectable)??[]);
   const inside=(x:number,y:number)=>{
    let hit=false;
    for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -82,8 +84,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
   if(g.moved){
    const bounds=poly.reduce((r,p)=>({left:Math.min(r.left,p.x),right:Math.max(r.right,p.x),top:Math.min(r.top,p.y),bottom:Math.max(r.bottom,p.y)}),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
    selected=targets.filter(el=>{
-    // All selectable elements are direct children of the score SVG.
-    const {x,y,width,height}=el.getBBox();
+    const {left:x,top:y,width,height}=el.getBoundingClientRect();
     if(width<=0||height<=0||x>bounds.right||x+width<bounds.left||y>bounds.bottom||y+height<bounds.top)return false;
     if(el.hasAttribute('data-note-indices')&&inside(x+width/2,y+height/2))return true;
     let hits=0;
