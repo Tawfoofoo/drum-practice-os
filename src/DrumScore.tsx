@@ -83,7 +83,21 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
   let selected:SVGGraphicsElement[];
   if(g.moved){
    const bounds=poly.reduce((r,p)=>({left:Math.min(r.left,p.x),right:Math.max(r.right,p.x),top:Math.min(r.top,p.y),bottom:Math.max(r.bottom,p.y)}),{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
+   const screenHits=new Set<Element>();
+   const scoreRect=g.svg.getBoundingClientRect();
+   const left=Math.max(0,scoreRect.left,bounds.left);
+   const right=Math.min(window.innerWidth,scoreRect.right,bounds.right);
+   const top=Math.max(0,scoreRect.top,bounds.top);
+   const bottom=Math.min(window.innerHeight,scoreRect.bottom,bounds.bottom);
+   // Ask Safari which selectable note is actually painted at each screen point.
+   // This avoids CSS zoom and SVG matrix inconsistencies on iPad.
+   for(let y=top+1;y<bottom;y+=3)for(let x=left+1;x<right;x+=3){
+    if(!inside(x,y))continue;
+    const hit=document.elementsFromPoint(x,y).find(el=>el.matches(selectable));
+    if(hit)screenHits.add(hit);
+   }
    selected=targets.filter(el=>{
+    if(screenHits.has(el))return true;
     const {left:x,top:y,width,height}=el.getBoundingClientRect();
     if(el.hasAttribute('data-note-indices')){
      const centers=[{x:x+width/2,y:y+height/2}];
@@ -296,7 +310,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
        hit.setAttribute('x',String(box.getX()));hit.setAttribute('y',String(box.getY()));
        hit.setAttribute('width',String(box.getW()));hit.setAttribute('height',String(box.getH()));hit.setAttribute('rx','3');
        hit.setAttribute('fill',(indices.includes(selectedIndex)||indices.some(i=>selectedIndices.includes(i)))?'#FFAA6680':'transparent');
-       hit.setAttribute('stroke','none');
+       hit.setAttribute('stroke','none');hit.setAttribute('pointer-events','all');
        hit.setAttribute('role','button');hit.setAttribute('tabindex','0');hit.setAttribute('aria-label','Select drum note');
        hit.style.cursor='pointer';
        const choose=()=>onSelect?.(indices[(indices.indexOf(selectedIndex)+1)%indices.length]);
