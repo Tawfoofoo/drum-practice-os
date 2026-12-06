@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Square, Repeat, Volume2, VolumeX, Upload, Plus, Trash2, Music2 } from 'lucide-react';
+import { Play, Square, Repeat, Volume2, VolumeX, Upload, Plus, Trash2, Music2, Save } from 'lucide-react';
 import { parseMidi, type MidiPattern } from './midi';
 
 import DrumScore from './DrumScore';
@@ -116,6 +116,7 @@ export default function Curriculum() {
   const [patterns, setPatterns] = useState<MidiPattern[]>(() => stored<MidiPattern[]>(MIDI_KEY, []).map(normalizePattern));
   const [courses, setCourses] = useState<Course[]>(() => stored(COURSE_KEY, []));
   const [selectedId, setSelectedId] = useState<string>('');
+  const [lessonTarget,setLessonTarget]=useState('');
   const [message, setMessage] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -173,9 +174,10 @@ export default function Curriculum() {
       {selected && <>
         <p><strong>{selected.name}</strong> · {selected.bpm} BPM · {selected.numerator}/{selected.denominator} · {selected.notes.length} notes</p>
         <ExercisePlayer key={`player-${selected.id}`} pattern={selected} />
-        <DrumScore pattern={selected} />
+        <div style={{width:'100%',minWidth:0,overflow:'hidden'}}><DrumScore pattern={selected} /></div>
+        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,margin:'12px 0'}}><select aria-label="Course and lesson" value={lessonTarget} onChange={e=>setLessonTarget(e.target.value)}><option value="">Choose course / lesson</option>{courses.flatMap(c=>c.lessons.map(l=><option key={c.id+'|'+l.id} value={c.id+'|'+l.id}>{c.title} / {l.title}</option>))}</select><button className="primary" disabled={!lessonTarget} onClick={()=>{const [courseId,lessonId]=lessonTarget.split('|');if(!courses.some(c=>c.id===courseId&&c.lessons.some(l=>l.id===lessonId)))return;setCourses(old=>old.map(c=>c.id!==courseId?c:{...c,lessons:c.lessons.map(l=>l.id!==lessonId?l:{...l,patternIds:[...new Set([...l.patternIds,selected.id])]})}));setMessage('Saved to course lesson: '+selected.name);}}><Save size={18}/> Save to Course</button>{!courses.some(c=>c.lessons.length)&&<small>Create a course and lesson below first.</small>}</div>
         <details className="practice-details"><summary>Acoustic practice & audio input</summary><AudioInputTest key={`input-${selected.id}`} pattern={selected} /></details>
-        <p className="hint">Score Preview: VexFlow · Up to 16 bars</p>
+        <p className="hint">Score Preview · Fit to screen</p>
         <button className="secondary" onClick={() => {
           if (!confirm(`Delete MIDI ${selected.name}? Lesson links will also be removed.`)) return;
           setPatterns(old => old.filter(p => p.id !== selected.id));
