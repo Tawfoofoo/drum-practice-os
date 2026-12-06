@@ -1,7 +1,7 @@
 import type {MidiPattern} from './midi';
 import {barAt,meters} from './studioMeter';
 export type BarlineKind='single'|'double'|'final'|'repeat-start'|'repeat-end'|'repeat-both';
-export type ScoreMarker={tick:number;name:string;endTick?:number;spanKind?:'crescendo'|'decrescendo'|'tie';pitch?:number;textStyle?:{color:string;size:number;font:string;bold:boolean;x:number;y:number};barline?:BarlineKind;collapse?:{number:number;expanded?:boolean};navColor?:string;sectionReset?:boolean};
+export type ScoreMarker={tick:number;name:string;endTick?:number;spanKind?:'crescendo'|'decrescendo'|'tie';pitch?:number;textStyle?:{color:string;size:number;font:string;bold:boolean;x:number;y:number};barline?:BarlineKind;ending?:1|2|3;collapse?:{number:number;expanded?:boolean};navColor?:string;sectionReset?:boolean};
 export type StudioBarsPattern=MidiPattern & {studioMarkers?:ScoreMarker[];studioBarCount?:number};
 export function scoreMeasures(p:StudioBarsPattern & {scoreBarCount?:number}){
  const ms=meters(p);let start=0,j=0;
