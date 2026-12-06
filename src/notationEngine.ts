@@ -1,17 +1,15 @@
 import type { MidiPattern } from './midi';
+import {scoreMeasures} from './studioBars';
 
 export type ScoreEvent = { pitches: number[]; duration: string; dots: number; sourceIndices?: number[] };
 export type BeatGroup = { events: ScoreEvent[]; tuplet: number };
 export function quantizeScore(pattern: MidiPattern & {scoreBarCount?:number}): BeatGroup[][] {
-  const compound = pattern.denominator === 8 && pattern.numerator > 3 && pattern.numerator % 3 === 0;
-  const beat = pattern.ppq * 4 / pattern.denominator * (compound ? 3 : 1);
-  const count = pattern.numerator / (compound ? 3 : 1);
-  const bar = beat * count;
-  const origin = 0;
-  const last = pattern.notes.reduce((m,n)=>Math.max(m,n.tick-origin),0);
-  const bars = Math.max(1,pattern.scoreBarCount??0,Math.floor(last/bar)+1);
-  return Array.from({length:bars},(_,b)=>Array.from({length:count},(_,i)=>{
-    const start=origin+b*bar+i*beat;
+  return scoreMeasures(pattern).map(measure=>{
+    const compound=measure.denominator===8&&measure.numerator>3&&measure.numerator%3===0;
+    const count=measure.numerator/(compound?3:1);
+    const beat=measure.span/count;
+    return Array.from({length:count},(_,i)=>{
+    const start=measure.start+i*beat;
     const hits=pattern.notes.filter(n=>n.tick>=start && n.tick<start+beat);
     const offsets=hits.map(n=>(n.tick-start)/beat);
     const grids=compound?[3,6,12]:[2,4,8,3,6,12];
@@ -32,5 +30,6 @@ export function quantizeScore(pattern: MidiPattern & {scoreBarCount?:number}): B
       k+=Math.max(1,Math.round(choice.v/unit));
     }
     return {events,tuplet};
-  }));
+    });
+  });
 }
