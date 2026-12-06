@@ -1,0 +1,26 @@
+import type {MidiPattern} from './midi';
+import {barAt,meters} from './studioMeter';
+export type BarlineKind='single'|'double'|'final'|'repeat-start'|'repeat-end'|'repeat-both';
+export type ScoreMarker={tick:number;name:string;endTick?:number;spanKind?:'crescendo'|'decrescendo'|'tie';pitch?:number;textStyle?:{color:string;size:number;font:string;bold:boolean;x:number;y:number};barline?:BarlineKind;collapse?:{number:number;expanded?:boolean};navColor?:string;sectionReset?:boolean};
+export type StudioBarsPattern=MidiPattern & {studioMarkers?:ScoreMarker[];studioBarCount?:number};
+export function scoreMeasures(p:StudioBarsPattern & {scoreBarCount?:number}){
+ const ms=meters(p);let start=0,j=0;
+ const last=Math.max(0,...p.notes.map(n=>n.tick),...(p.studioMarkers??[]).map(m=>m.endTick??m.tick));
+ const minimum=Math.max(1,p.scoreBarCount??0,p.studioBarCount??0);
+ const result:{start:number;span:number;numerator:number;denominator:number}[]=[];
+ while((result.length<minimum||start<=last)&&result.length<10000){while(j+1<ms.length&&ms[j+1].tick<=start)j++;const m=ms[j];const span=Math.max(1,Math.min(Math.round(p.ppq*m.numerator*4/m.denominator),j+1<ms.length?ms[j+1].tick-start:Infinity));result.push({start,span,numerator:m.numerator,denominator:m.denominator});start+=span;}
+ return result;
+}
+export function sectionNumbers(p:StudioBarsPattern,bs:ReturnType<typeof scoreMeasures>){
+ let n=1;return bs.map(b=>{const number=n;const close=(p.studioMarkers??[]).some(m=>m.tick>=b.start&&m.tick<b.start+b.span&&(m.barline==='double'||m.barline==='final'||m.barline==='repeat-end'||m.barline==='repeat-both'||m.name==='𝄇'));n=close?1:n+1;return number;});
+}
+export function deleteBars<T extends StudioBarsPattern>(p:T,indices:number[]):T{
+ const chosen=new Set(indices);const bs=scoreMeasures(p);const max=Math.max(-1,...indices);while(bs.length<=max&&bs.length<10000)bs.push(barAt(p,bs.length));
+ const ranges=bs.filter((_,i)=>chosen.has(i));if(!ranges.length)return p;
+ const removed=(t:number)=>ranges.some(b=>t>=b.start&&t<b.start+b.span);
+ const shift=(t:number)=>t-ranges.reduce((n,b)=>n+Math.max(0,Math.min(t-b.start,b.span)),0);
+ const remaining=bs.filter((_,i)=>!chosen.has(i));const changes:NonNullable<MidiPattern['meterChanges']>=[];let cursor=0;for(const b of remaining){const prev=changes[changes.length-1];if(!prev||prev.numerator!==b.numerator||prev.denominator!==b.denominator)changes.push({tick:cursor,numerator:b.numerator,denominator:b.denominator});cursor+=b.span;}
+ const initial=changes[0]??{numerator:p.numerator,denominator:p.denominator,tick:0};
+ const studioMarkers=(p.studioMarkers??[]).filter(m=>!removed(m.tick)&&!(m.endTick!==undefined&&(m.collapse&&ranges.some(b=>b.start<=m.endTick!&&b.start+b.span>m.tick)||m.spanKind==='tie'&&removed(m.endTick)))).map(m=>({...m,tick:shift(m.tick),endTick:m.endTick===undefined?undefined:shift(m.endTick)})).filter(m=>m.endTick===undefined||m.endTick>m.tick);
+ return {...p,numerator:initial.numerator,denominator:initial.denominator,meterChanges:changes,notes:p.notes.filter(n=>!removed(n.tick)).map(n=>({...n,tick:shift(n.tick)})),studioMarkers,studioBarCount:Math.max(1,remaining.length)};
+}
