@@ -4,7 +4,7 @@ export type DrumNote = {
   duration: number;
   pitch: number;
   velocity: number;
-  articulation?: ('accent'|'marcato'|'ghost'|'flam'|'drag')[];
+  articulation?: ('accent'|'marcato'|'ghost'|'flam'|'drag'|'roll1'|'roll2'|'roll3')[];
   sticking?: 'R'|'L'|'K';
   dynamic?: string;
   highlight?: string;
