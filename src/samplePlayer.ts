@@ -19,17 +19,16 @@ export class SamplePlayer {
     osc.onended=()=>{this.clicks.delete(osc);osc.disconnect();gain.disconnect();};osc.start(at);osc.stop(at+0.05);
   }
   stopClicks(){for(const osc of this.clicks){try{osc.stop();}catch{}}this.clicks.clear();}
-  async resume(){const ctx=this.ctx ?? (this.ctx=new AudioContext());await ctx.resume();}
+  async resume(){const ctx=this.ctx ?? (this.ctx=new AudioContext());if(ctx.state==='running')return;let timer:number|undefined;try{await Promise.race([ctx.resume(),new Promise<never>((_,reject)=>{timer=window.setTimeout(()=>reject(new Error('Audio is not enabled. Tap Play again and check Safari audio output.')),5000);})]);if(ctx.state!=='running')throw new Error('Audio is not running. Tap Play again.');}finally{window.clearTimeout(timer);}}
   async prepare(pitches:number[],resume=true) {
     const ctx=this.ctx ?? (this.ctx=new AudioContext());
-    if(resume)await ctx.resume();
+    if(resume)await this.resume();
     const names=[...new Set(pitches.map(p=>SAMPLE_MAP[p]).filter(Boolean))];
     await Promise.all(names.filter(n=>!this.buffers.has(n)).map(async n=>{
-      const response=await fetch('./samples/'+n+'.wav');
-      if(!response.ok) throw new Error('Cannot load sample: '+n);
-      this.buffers.set(n,await ctx.decodeAudioData(await response.arrayBuffer()));
+      const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),12000);try{const response=await fetch(import.meta.env.BASE_URL+'samples/'+n+'.wav',{signal:controller.signal});if(!response.ok)throw new Error('Cannot load sample: '+n+' ('+response.status+')');const data=await response.arrayBuffer();this.buffers.set(n,await ctx.decodeAudioData(data));}finally{window.clearTimeout(timeout);}
     }));
   }
+  get audioState(){return this.ctx?.state??'not started';}
   get currentTime(){return this.ctx?.currentTime ?? 0;}
   hit(pitch:number,velocity:number,when:number){
     const ctx=this.ctx,buffer=this.buffers.get(SAMPLE_MAP[pitch]);
