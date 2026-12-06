@@ -19,7 +19,7 @@ export class SamplePlayer {
     osc.onended=()=>{this.clicks.delete(osc);osc.disconnect();gain.disconnect();};osc.start(at);osc.stop(at+0.05);
   }
   stopClicks(){for(const osc of this.clicks){try{osc.stop();}catch{}}this.clicks.clear();}
-  async resume(){const ctx=this.ctx ?? (this.ctx=new AudioContext());if(ctx.state==='running')return;let timer:number|undefined;try{await Promise.race([ctx.resume(),new Promise<never>((_,reject)=>{timer=window.setTimeout(()=>reject(new Error('Audio is not enabled. Tap Play again and check Safari audio output.')),5000);})]);if(ctx.state!=='running')throw new Error('Audio is not running. Tap Play again.');}finally{window.clearTimeout(timer);}}
+  async resume(){const ctx=this.ctx ?? (this.ctx=new AudioContext());if(ctx.state==='running')return;let timer:number|undefined;try{await Promise.race([ctx.resume(),new Promise<never>((_,reject)=>{timer=window.setTimeout(()=>reject(new Error('Audio is not enabled. Tap Play again and check Safari audio output.')),5000);})]);if(this.audioState!=='running')throw new Error('Audio is not running. Tap Play again.');}finally{window.clearTimeout(timer);}}
   async prepare(pitches:number[],resume=true) {
     const ctx=this.ctx ?? (this.ctx=new AudioContext());
     if(resume)await this.resume();
