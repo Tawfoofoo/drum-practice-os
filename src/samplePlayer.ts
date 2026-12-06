@@ -25,7 +25,7 @@ export class SamplePlayer {
     if(resume)await this.resume();
     const names=[...new Set(pitches.map(p=>SAMPLE_MAP[p]).filter(Boolean))];
     await Promise.all(names.filter(n=>!this.buffers.has(n)).map(async n=>{
-      const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),12000);try{const response=await fetch(import.meta.env.BASE_URL+'samples/'+n+'.wav',{signal:controller.signal});if(!response.ok)throw new Error('Cannot load sample: '+n+' ('+response.status+')');const data=await response.arrayBuffer();this.buffers.set(n,await ctx.decodeAudioData(data));}finally{window.clearTimeout(timeout);}
+      const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),12000);try{const response=await fetch('/samples/'+n+'.wav',{signal:controller.signal});if(!response.ok)throw new Error('Cannot load sample: '+n+' ('+response.status+')');const data=await response.arrayBuffer();this.buffers.set(n,await ctx.decodeAudioData(data));}finally{window.clearTimeout(timeout);}
     }));
   }
   get audioState(){return this.ctx?.state??'not started';}
