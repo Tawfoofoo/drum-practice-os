@@ -2,8 +2,8 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {MousePointer2,Pencil,Lasso,Scan} from 'lucide-react';
 import {drumName,type DrumNote} from './midi';
 type Item={n:DrumNote;i:number};
-type Props={sharedLasso?:boolean;onLassoChange?:(value:boolean)=>void;cursor?:number;onCursor?:(tick:number)=>void;undo?:()=>void;redo?:()=>void;items:Item[];ppq:number;pitches:number[];start:number;span:number;step:number;selected:number;onSelect:(i:number)=>void;onMove:(i:number,tick:number,pitch:number,groupPitches?:Record<number,number>)=>void;onAdd:(tick:number,pitch:number)=>void;onDelete?:(i:number)=>void;onMenu?:(ids:number[],tick:number)=>void;barLines?:{tick:number;label:string;beatTicks?:number;beats?:number}[];group?:number[];onGroup?:(ids:number[])=>void};
-export default function StudioPianoRoll({cursor,onCursor,undo,redo,items,ppq,pitches,start,span,step,selected,onSelect,onMove,onAdd,onDelete,onMenu,barLines=[],group=[],onGroup,sharedLasso,onLassoChange}:Props){
+type Props={focusTick?:number;focusRequest?:number;sharedLasso?:boolean;onLassoChange?:(value:boolean)=>void;cursor?:number;onCursor?:(tick:number)=>void;undo?:()=>void;redo?:()=>void;items:Item[];ppq:number;pitches:number[];start:number;span:number;step:number;selected:number;onSelect:(i:number)=>void;onMove:(i:number,tick:number,pitch:number,groupPitches?:Record<number,number>)=>void;onAdd:(tick:number,pitch:number)=>void;onDelete?:(i:number)=>void;onMenu?:(ids:number[],tick:number)=>void;barLines?:{tick:number;label:string;beatTicks?:number;beats?:number}[];group?:number[];onGroup?:(ids:number[])=>void};
+export default function StudioPianoRoll({focusTick,focusRequest,cursor,onCursor,undo,redo,items,ppq,pitches,start,span,step,selected,onSelect,onMove,onAdd,onDelete,onMenu,barLines=[],group=[],onGroup,sharedLasso,onLassoChange}:Props){
  const lanes=[...new Set([...pitches,...items.map(x=>x.n.pitch)])].reverse();
  const tomOrder=[50,48,47,45,43,41];const orderedToms=tomOrder.filter(p=>lanes.includes(p));let tomIndex=0;for(let i=0;i<lanes.length;i++){if(tomOrder.includes(lanes[i]))lanes[i]=orderedToms[tomIndex++];}
  const [zoom,setZoom]=useState(1);
@@ -22,6 +22,8 @@ export default function StudioPianoRoll({cursor,onCursor,undo,redo,items,ppq,pit
  const width=160*zoom*span/ppq,rowH=32;
  const updateRuler=()=>{const sc=scrollRef.current;if(!sc)return;const tick=start+sc.scrollLeft/Math.max(1,width)*span;let index=0;for(let i=0;i<barLines.length;i++){if(barLines[i].tick>tick+1e-5)break;index=i;}setRulerBar(index);};
  useLayoutEffect(updateRuler,[start,width,barLines.length]);
+ const lastFocusRequest=useRef(focusRequest);
+ useLayoutEffect(()=>{const sc=scrollRef.current;const force=lastFocusRequest.current!==focusRequest;lastFocusRequest.current=focusRequest;if(!sc||focusTick===undefined)return;const x=(focusTick-start)*160*zoom/ppq;const viewport=Math.max(1,sc.clientWidth-112);if(force||x<sc.scrollLeft||x>=sc.scrollLeft+viewport)sc.scrollLeft=Math.max(0,x);updateRuler();},[focusTick,focusRequest]);
  const groupRowDelta=(i:number,targetRow:number)=>{const source=items.find(x=>x.i===i);if(!source||!group.includes(i))return 0;const rows=items.filter(x=>group.includes(x.i)).map(x=>lanes.indexOf(x.n.pitch));if(!rows.length)return 0;return Math.max(-Math.min(...rows),Math.min(lanes.length-1-Math.max(...rows),targetRow-lanes.indexOf(source.n.pitch)));};
  const selectedItems=items.filter(x=>group.includes(x.i));
  const groupContains=(x:number,y:number)=>{if(!selectedItems.length)return false;const xs=selectedItems.map(({n})=>(n.tick-start)/span*width),ys=selectedItems.map(({n})=>lanes.indexOf(n.pitch)*rowH+3);const right=Math.max(...selectedItems.map(({n})=>(n.tick-start)/span*width+Math.max(12,n.duration/span*width)));return x>=Math.min(...xs)-10&&x<=right+10&&y>=Math.min(...ys)-10&&y<=Math.max(...ys)+36;};
