@@ -1,7 +1,7 @@
 import {Lasso,X,MousePointer2,Undo2,Redo2} from 'lucide-react';
 import {flushSync,createPortal} from 'react-dom';
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
-import { Renderer, Stave, Barline, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, GraceNote, GraceNoteGroup, Annotation } from 'vexflow';
+import { Renderer, Stave, Barline, StaveNote, Voice, Formatter, Beam, Tuplet, Dot, Articulation, GraceNote, GraceNoteGroup, Annotation, Fraction } from 'vexflow';
 import type { MidiPattern, DrumNote } from './midi';
 import { quantizeScore } from './notationEngine';
 import { scorePdf } from './scorePdf';
@@ -226,7 +226,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
     const makeNotes=(direction:1|-1,filter:(pitch:number)=>boolean)=>groups.flatMap(group=>{
      const ns=group.events.map(original=>{
       const e={...original,pitches:original.pitches.filter(filter),sourceIndices:(original.sourceIndices??[]).filter(i=>filter(pattern.notes[i].pitch))};
-      const n=new StaveNote({keys:e.pitches.length?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))]:['b/4'],duration:e.duration+(e.pitches.length?'':'r'),clef:'percussion',stem_direction:direction});
+      const n=new StaveNote({keys:e.pitches.length?[...new Set(e.pitches.map(p=>keys[p]??'c/5'))]:['b/4'],duration:e.duration+(e.pitches.length?'':'r'),dots:e.dots,clef:'percussion',stem_direction:direction,...(e.measureRest?{align_center:true,duration_override:new Fraction(span,pattern.ppq*4)}:{})});
       const source=(e.sourceIndices??[]).map(i=>pattern.notes[i] as AnnotatedNote);
       
       const dynamic=[...new Set(source.map(s=>s.dynamic).filter(Boolean))].join(' ');if(dynamic)n.addModifier(new Annotation(dynamic).setFont('Times New Roman',20,'bold','italic').setVerticalJustification(Annotation.VerticalJustify.BOTTOM),0);
@@ -249,11 +249,12 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
      if(group.tuplet)tuplets.push(new Tuplet(ns,{num_notes:group.tuplet,notes_occupied:group.tuplet*2/3,bracketed:short.length!==ns.length||ns[0].isRest()||ns[ns.length-1].isRest(),ratioed:false}));
      return ns;
     });
-    const notes=makeNotes(1,p=>!splitVoices||!isFoot(p));
-    const footNotes=splitVoices?makeNotes(-1,isFoot):[];
+    const separateFoot=splitVoices&&!entry.rest;
+    const notes=makeNotes(1,p=>!separateFoot||!isFoot(p));
+    const footNotes=separateFoot?makeNotes(-1,isFoot):[];
     for(const m of localMarks.filter(m=>m.name==='𝄐')){const nearest=targets.reduce<typeof targets[number]|undefined>((best,t)=>!best||Math.abs(pattern.notes[t.indices[0]].tick-m.tick)<Math.abs(pattern.notes[best.indices[0]].tick-m.tick)?t:best,undefined);if(nearest)nearest.note.addModifier(new Articulation('a@a'),0);else if(notes.length)notes[0].addModifier(new Articulation('a@a'),0);}
     const voice=new Voice({num_beats:measure.numerator,beat_value:measure.denominator}).setStrict(false).addTickables(notes);
-    const voices=[voice];if(splitVoices)voices.push(new Voice({num_beats:measure.numerator,beat_value:measure.denominator}).setStrict(false).addTickables(footNotes));
+    const voices=[voice];if(separateFoot)voices.push(new Voice({num_beats:measure.numerator,beat_value:measure.denominator}).setStrict(false).addTickables(footNotes));
     new Formatter().joinVoices(voices).formatToStave(voices,stave);
     voices.forEach(v=>v.draw(context,stave));
     beams.forEach(beam=>beam.setContext(context).draw());

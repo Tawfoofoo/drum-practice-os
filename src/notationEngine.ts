@@ -1,14 +1,28 @@
 import type { MidiPattern } from './midi';
 import {scoreMeasures} from './studioBars';
 
-export type ScoreEvent = { pitches: number[]; duration: string; dots: number; sourceIndices?: number[] };
+export type ScoreEvent = { pitches: number[]; duration: string; dots: number; sourceIndices?: number[]; measureRest?: boolean };
 export type BeatGroup = { events: ScoreEvent[]; tuplet: number };
+function compactRests(groups:BeatGroup[],measure:{numerator:number;denominator:number;span:number},ppq:number):BeatGroup[]{
+  const empty=(g:BeatGroup)=>g.tuplet===0&&g.events.every(e=>e.pitches.length===0);
+  const rest=(duration:string):BeatGroup=>({events:[{pitches:[],duration,dots:0,sourceIndices:[]}],tuplet:0});
+  if(groups.every(empty))return [{events:[{...rest('w').events[0],measureRest:true}],tuplet:0}];
+  if(measure.numerator!==4||measure.denominator!==4||measure.span!==4*ppq)return groups;
+  const result:BeatGroup[]=[];
+  for(let i=0;i<groups.length;){
+    if(i%2===0&&i+1<groups.length&&empty(groups[i])&&empty(groups[i+1])){
+      result.push(rest('h'));i+=2;
+    }else{result.push(groups[i]);i++;}
+  }
+  return result;
+}
+
 export function quantizeScore(pattern: MidiPattern & {scoreBarCount?:number}): BeatGroup[][] {
   return scoreMeasures(pattern).map(measure=>{
     const compound=measure.denominator===8&&measure.numerator>3&&measure.numerator%3===0;
     const count=measure.numerator/(compound?3:1);
     const beat=measure.span/count;
-    return Array.from({length:count},(_,i)=>{
+    const groups=Array.from({length:count},(_,i)=>{
     const start=measure.start+i*beat;
     const hits=pattern.notes.filter(n=>n.tick>=start && n.tick<start+beat);
     const offsets=hits.map(n=>(n.tick-start)/beat);
@@ -31,5 +45,6 @@ export function quantizeScore(pattern: MidiPattern & {scoreBarCount?:number}): B
     }
     return {events,tuplet};
     });
+    return compactRests(groups,measure,pattern.ppq);
   });
 }
