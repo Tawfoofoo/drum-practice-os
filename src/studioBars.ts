@@ -3,6 +3,8 @@ import {barAt,meters} from './studioMeter';
 export type BarlineKind='single'|'double'|'final'|'repeat-start'|'repeat-end'|'repeat-both';
 export type ScoreMarker={tick:number;name:string;endTick?:number;spanKind?:'crescendo'|'decrescendo'|'tie';pitch?:number;textStyle?:{color:string;size:number;font:string;bold:boolean;x:number;y:number};barline?:BarlineKind;ending?:1|2|3;collapse?:{number:number;expanded?:boolean};navColor?:string;sectionReset?:boolean};
 export function isStructureMarker(m:ScoreMarker){return !!(m.barline||m.collapse||m.ending||m.sectionReset)||(!m.textStyle&&!m.spanKind&&!['𝄐','rit.','accel.','a tempo','Tacet','Swing','Straight','Half Time','Double Time'].includes(m.name));}
+export const SECTION_COLORS=['#111111','#E53935','#1565C0','#2E7D32','#E87924','#7B1FA2'] as const;
+export function isSectionMarker(m:ScoreMarker){return !m.textStyle&&!m.spanKind&&!m.barline&&!m.collapse&&!m.ending&&!['𝄆','𝄇','𝄋','𝄌','𝄐','rit.','accel.','a tempo','Fine','D.S. al Coda','D.C. al Coda','To Coda','Tacet','Swing','Straight','Half Time','Double Time'].includes(m.name);}
 export type StudioBarsPattern=MidiPattern & {studioMarkers?:ScoreMarker[];studioBarCount?:number};
 export function scoreMeasures(p:StudioBarsPattern & {scoreBarCount?:number}){
  const ms=meters(p);let start=0,j=0;
