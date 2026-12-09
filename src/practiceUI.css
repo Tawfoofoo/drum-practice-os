@@ -77,3 +77,9 @@
 .practice-mix-volume span{min-width:36px;text-align:right}
 .practice-ui .practice-mix-volume input{margin:0;min-width:0;height:44px}
 .practice-mix-state{font-size:11px;color:#b7c0cb;min-width:34px;text-align:right}
+
+html:root{background:#111318;color:#FAF9F5}
+.practice-lane{height:30px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.practice-lane span{touch-action:none;top:5px;bottom:5px}
+.practice-lane i{pointer-events:none}
+.practice-lane span:active{cursor:grabbing!important}
