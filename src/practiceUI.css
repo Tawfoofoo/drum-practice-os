@@ -67,3 +67,13 @@
 .practice-ui .practice-transport{margin:5px 0}
 .practice-ui .practice-tempo{margin:10px 0 0}
 @media(max-width:600px){.practice-ui{padding:12px 10px 100px}.practice-track-controls{gap:5px}.practice-ui .practice-field{flex-basis:75px}.practice-ui .practice-transport button{padding:8px 10px}.practice-ui .practice-player .practice-tempo input{font-size:1.4rem}}
+
+/* Compact, touch-friendly live mixer controls. */
+.practice-mix-strip{display:flex;align-items:center;gap:7px;margin-top:8px;min-width:0}
+.practice-ui .practice-mix-strip button{min-width:44px;min-height:44px;padding:0;border-radius:8px;font-size:14px;font-weight:700}
+.practice-ui .practice-mix-strip .mix-mute[aria-pressed=true]{background:#FFAA66;color:#111318;border-color:transparent}
+.practice-ui .practice-mix-strip .mix-solo[aria-pressed=true]{background:#B6E4CC;color:#111318;border-color:transparent}
+.practice-ui .practice-mix-volume{flex:1;min-width:65px;display:flex;align-items:center;gap:8px;margin:0;font-size:11px;font-variant-numeric:tabular-nums}
+.practice-mix-volume span{min-width:36px;text-align:right}
+.practice-ui .practice-mix-volume input{margin:0;min-width:0;height:44px}
+.practice-mix-state{font-size:11px;color:#b7c0cb;min-width:34px;text-align:right}
