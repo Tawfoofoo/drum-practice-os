@@ -273,6 +273,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
     const voices=[voice];if(separateFoot)voices.push(new Voice({num_beats:measure.numerator,beat_value:measure.denominator}).setStrict(false).addTickables(footNotes));
     new Formatter().joinVoices(voices).formatToStave(voices,stave);
     voices.forEach(v=>v.draw(context,stave));
+    if(fitPreview){const points=targets.flatMap(t=>t.indices.map(i=>[pattern.notes[i].tick,t.note.getAbsoluteX()+5]));pasteArea.setAttribute('data-practice-anchors',JSON.stringify(points));}
     beams.forEach(beam=>beam.setContext(context).draw());
     tuplets.forEach(t=>t.setContext(context).draw());
     const svg=el.querySelector('svg');
