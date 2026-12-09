@@ -24,3 +24,62 @@
 .practice-ui .practice-tempo{text-align:center;font-size:.8rem}
 .practice-ui .practice-tempo input{font-size:1.65rem;font-weight:650;font-variant-numeric:tabular-nums}
 .practice-ui .practice-player h3{display:flex;align-items:center;gap:8px}
+
+/* Match Drum Studio: charcoal, mint transport, orange active controls. */
+:root{background:#111318;color:#FAF9F5;color-scheme:dark}
+.practice-ui{--mint:#B6E4CC;--orange:#FFAA66;--surface:#292E36;max-width:1100px;color:#FAF9F5}
+.practice-ui .header h1,.practice-ui .eyebrow{color:var(--mint)}
+.practice-ui .hero{background:#1b1f26;border-color:#353b44}
+.practice-ui .panel,.practice-ui .exercise,.practice-ui .curriculum-card{background:#1b1f26;border-color:#353b44;min-width:0}
+.practice-ui .brand-icon,.practice-ui .secondary,.practice-ui .mini,.practice-ui .bpm button,.practice-ui .circle.subtle{background:var(--surface);color:#FAF9F5;border:1px solid #454d58}
+.practice-ui .primary,.practice-ui .circle{background:var(--mint);color:#111318;border-color:transparent}
+.practice-ui button[aria-pressed=true]{background:var(--orange);color:#111318;border-color:transparent}
+.practice-ui .nav{background:#1b1f26f5;border-color:#353b44;max-width:1100px}
+.practice-ui .nav button{color:#b7c0cb}
+.practice-ui .nav button.selected{color:var(--mint)}
+.practice-ui .tag,.practice-ui .pill{background:#292e36;color:var(--mint)}
+.practice-ui .hint,.practice-ui .section-head span,.practice-ui .brand p,.practice-ui .exercise p,.practice-ui label,.practice-ui .hero p,.practice-ui .stats span,.practice-ui .center p{color:#b7c0cb}
+.practice-ui .progress{background:#353b44}.practice-ui .progress span{background:var(--mint)}
+.practice-ui .back,.practice-ui .exercise small{color:var(--mint)}
+.practice-ui input:not([type=range]):not([type=checkbox]),.practice-ui textarea,.practice-ui select{background:#292e36;border-color:#454d58;color:#FAF9F5}
+.practice-ui input[type=range],.practice-ui input[type=checkbox]{accent-color:var(--mint)}
+.practice-ui button:focus-visible,.practice-ui summary:focus-visible,.practice-ui input:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.practice-ui .practice-mixer{margin:12px 0;padding:clamp(10px,2vw,18px)}
+.practice-mixer .section-head{margin:0 0 12px}.practice-mixer .section-head h3{margin:0}
+.practice-track{background:#15181d;border:1px solid #353b44;border-radius:11px;padding:10px;margin-bottom:8px;min-width:0}
+.practice-track-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.practice-track-head strong{margin-right:auto;font-size:14px}
+.practice-track-head small,.practice-track-controls small,.practice-filename{font-size:12px;color:#b7c0cb;font-weight:400;overflow-wrap:anywhere}
+.practice-track-head button,.practice-track-controls button,.practice-upload{padding:8px 10px;border-radius:8px;font-size:12px}
+.practice-ui .practice-upload{position:relative;display:inline-flex;align-items:center;gap:6px;margin:0;min-height:44px;cursor:pointer;background:#292e36;color:#FAF9F5;border:1px solid #454d58}
+.practice-upload input{position:absolute;inset:0;opacity:0;margin:0!important;cursor:pointer}
+.practice-track .hint{margin:5px 0 0}
+.practice-lane{position:relative;height:18px;background:repeating-linear-gradient(90deg,#292e36 0,#292e36 calc(12.5% - 1px),#454d58 calc(12.5% - 1px),#454d58 12.5%);border-radius:4px;margin:8px 0;overflow:hidden}
+.practice-lane span{position:absolute;top:3px;bottom:3px;border-radius:3px;opacity:.85}
+.practice-lane i{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+.practice-track-controls{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.practice-ui .practice-field{flex:1 1 90px;min-width:80px;margin:0;font-size:11px}
+.practice-ui .practice-field input{margin:3px 0 0;padding:7px;min-height:38px;font-size:14px}
+.practice-ui .practice-field input[type=range]{padding:0;height:38px}
+.practice-track-controls small{flex-basis:100%}
+.practice-score{background:#fff;color:#202020;border-radius:12px;overflow:hidden;min-width:0}
+.practice-score .hint{color:#52606a}
+.practice-ui .practice-transport{margin:5px 0}
+.practice-ui .practice-tempo{margin:10px 0 0}
+@media(max-width:600px){.practice-ui{padding:12px 10px 100px}.practice-track-controls{gap:5px}.practice-ui .practice-field{flex-basis:75px}.practice-ui .practice-transport button{padding:8px 10px}.practice-ui .practice-player .practice-tempo input{font-size:1.4rem}}
+
+/* Compact, touch-friendly live mixer controls. */
+.practice-mix-strip{display:flex;align-items:center;gap:7px;margin-top:8px;min-width:0}
+.practice-ui .practice-mix-strip button{min-width:44px;min-height:44px;padding:0;border-radius:8px;font-size:14px;font-weight:700}
+.practice-ui .practice-mix-strip .mix-mute[aria-pressed=true]{background:#FFAA66;color:#111318;border-color:transparent}
+.practice-ui .practice-mix-strip .mix-solo[aria-pressed=true]{background:#B6E4CC;color:#111318;border-color:transparent}
+.practice-ui .practice-mix-volume{flex:1;min-width:65px;display:flex;align-items:center;gap:8px;margin:0;font-size:11px;font-variant-numeric:tabular-nums}
+.practice-mix-volume span{min-width:36px;text-align:right}
+.practice-ui .practice-mix-volume input{margin:0;min-width:0;height:44px}
+.practice-mix-state{font-size:11px;color:#b7c0cb;min-width:34px;text-align:right}
+
+html:root{background:#111318;color:#FAF9F5}
+.practice-lane{height:30px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.practice-lane span{touch-action:none;top:5px;bottom:5px}
+.practice-lane i{pointer-events:none}
+.practice-lane span:active{cursor:grabbing!important}
