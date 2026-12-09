@@ -19,7 +19,7 @@ function NumberField({label,value,change,min,max,step=.01,disabled}:{label:strin
 export default function PracticePlayback({pattern}:{pattern:MidiPattern}){
  const [tracks,setTracks]=useState<Track[]>([empty(),empty()]);
  const [bpm,setBpm]=useState(pattern.bpm),[sourceBpm,setSourceBpm]=useState(pattern.bpm);
- const [midiOffset,setMidiOffset]=useState(0),[midiMute,setMidiMute]=useState(false),[loop,setLoop]=useState(false),[click,setClick]=useState(false),[follow,setFollow]=useState(true);
+ const [midiOffset,setMidiOffset]=useState(0),[midiMute,setMidiMute]=useState(false),[loop,setLoop]=useState(false),[click,setClick]=useState(false),[follow,setFollow]=useState(true),[inferGrace,setInferGrace]=useState(true);
  const [solos,setSolos]=useState<boolean[]>([false,false,false,false]),[midiVolume,setMidiVolume]=useState(1),[clickVolume,setClickVolume]=useState(.7);
  const [playing,setPlaying]=useState(false),[loading,setLoading]=useState(false),[time,setTime]=useState(0),[error,setError]=useState('');
  const player=useRef<SamplePlayer|null>(null),timer=useRef<number|undefined>(undefined),generation=useRef(0),audio=useRef<(HTMLAudioElement|null)[]>([null,null]),urls=useRef<string[]>(['','']),score=useRef<HTMLDivElement>(null),lastRow=useRef(-1),seek=useRef(0);
@@ -119,6 +119,6 @@ export default function PracticePlayback({pattern}:{pattern:MidiPattern}){
    <div className="practice-transport"><button className="secondary" aria-label="Loop" aria-pressed={loop} disabled={busy} onClick={()=>setLoop(v=>!v)}><Repeat size={20}/></button><button className="primary" disabled={loading||(!playing&&tracks.some(t=>!!t.url&&!t.duration))} onClick={()=>playing?stop():void play()}>{playing?<Pause size={20}/>:<Play size={20}/>} {loading?'Loading…':playing?'Pause':seek.current>0?'Resume':'Play'}</button><button className="secondary" aria-label="Stop and return to beginning" onClick={()=>stop(true)}><Square size={20}/></button><button className="secondary" aria-pressed={follow} disabled={busy} onClick={()=>setFollow(v=>!v)}>Follow</button></div>
    {error&&<p role="alert">{error}</p>}
   </div>
-  <div ref={score} className="practice-score"><Score pattern={pattern}/></div>
+  <div className="practice-transport"><button className="secondary" aria-pressed={inferGrace} disabled={busy} onClick={()=>setInferGrace(v=>!v)}>Auto Grace: {inferGrace?'On':'Off'}</button></div><div ref={score} className="practice-score"><Score pattern={pattern} inferGraceNotes={inferGrace}/></div>
  </>;
 }
