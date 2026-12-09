@@ -14,7 +14,7 @@ export class SamplePlayer {
   private level(node:GainNode,value:number){const ctx=this.getContext();const now=ctx.currentTime;node.gain.cancelScheduledValues(now);node.gain.setTargetAtTime(Math.max(0,Math.min(1,value)),now,.008);}
   setMidiLevel(value:number){this.level(this.bus('midi'),value);}
   setClickLevel(value:number){this.level(this.bus('click'),value);}
-  setMediaLevel(el:HTMLMediaElement,value:number){let entry=this.mediaBuses.get(el);if(!entry){const ctx=this.getContext(),source=ctx.createMediaElementSource(el),gain=ctx.createGain();source.connect(gain);gain.connect(ctx.destination);entry={source,gain};this.mediaBuses.set(el,entry);el.volume=1;el.muted=false;}this.level(entry.gain,value);}
+  setMediaLevel(el:HTMLMediaElement,value:number){let entry=this.mediaBuses.get(el);if(!entry){const ctx=this.getContext(),source=ctx.createMediaElementSource(el),gain=ctx.createGain();gain.gain.value=Math.max(0,Math.min(1,value));source.connect(gain);gain.connect(ctx.destination);entry={source,gain};this.mediaBuses.set(el,entry);el.volume=1;el.muted=false;}this.level(entry.gain,value);}
   private buffers = new Map<string,AudioBuffer>();
   private active = new Set<AudioBufferSourceNode>();
   private hats = new Set<AudioBufferSourceNode>();
