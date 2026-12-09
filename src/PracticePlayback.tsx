@@ -1,5 +1,5 @@
 import {memo,useEffect,useRef,useState} from 'react';
-import {Play,Square,Repeat,Upload,Music2,Trash2} from 'lucide-react';
+import {Play,Pause,Square,Repeat,Upload,Music2,Trash2} from 'lucide-react';
 import type {MidiPattern} from './midi';
 import {SamplePlayer,SAMPLE_MAP} from './samplePlayer';
 import DrumScore from './DrumScore';
@@ -10,6 +10,12 @@ const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const Score=memo(DrumScore);
 const fmt=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
 
+function NumberField({label,value,change,min,max,step=.01,disabled}:{label:string;value:number;change:(v:number)=>void;min:number;max:number;step?:number;disabled:boolean}){
+ const [draft,setDraft]=useState(String(value));
+ useEffect(()=>setDraft(String(value)),[value]);
+ const commit=()=>{const n=Number(draft);const next=draft.trim()&&Number.isFinite(n)?clamp(n,min,max):value;change(next);setDraft(String(next));};
+ return <label className="practice-field">{label}<input type="number" inputMode={min<0?'text':'decimal'} value={draft} min={min} max={max} step={step} disabled={disabled} onChange={e=>setDraft(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>;
+}
 export default function PracticePlayback({pattern}:{pattern:MidiPattern}){
  const [tracks,setTracks]=useState<Track[]>([empty(),empty()]);
  const [bpm,setBpm]=useState(pattern.bpm),[sourceBpm,setSourceBpm]=useState(pattern.bpm);
@@ -18,8 +24,8 @@ export default function PracticePlayback({pattern}:{pattern:MidiPattern}){
  const [playing,setPlaying]=useState(false),[loading,setLoading]=useState(false),[time,setTime]=useState(0),[error,setError]=useState('');
  const player=useRef<SamplePlayer|null>(null),timer=useRef<number|undefined>(undefined),generation=useRef(0),audio=useRef<(HTMLAudioElement|null)[]>([null,null]),urls=useRef<string[]>(['','']),score=useRef<HTMLDivElement>(null),lastRow=useRef(-1),seek=useRef(0);
  const levels=[...tracks.map(t=>t.mute?0:t.volume),midiMute?0:midiVolume,click?clickVolume:0].map((v,i)=>solos.some(Boolean)&&!solos[i]?0:v);
- const mixRef=useRef(levels);
- useEffect(()=>{mixRef.current=levels;const p=player.current;if(!p)return;try{p.setMidiLevel(levels[2]);p.setClickLevel(levels[3]);tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)p.setMediaLevel(el,levels[i]);});}catch(e){setError(String(e));}},[tracks,midiMute,midiVolume,click,clickVolume,solos]);
+ const mixRef=useRef(levels),priming=useRef(false),drag=useRef<{pointer:number;x:number;start:number;scale:number}|null>(null);
+ useEffect(()=>{mixRef.current=levels;const p=player.current;if(!p)return;try{p.setMidiLevel(levels[2]);p.setClickLevel(levels[3]);tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)p.setMediaLevel(el,priming.current?0:levels[i]);});}catch(e){setError(String(e));}},[tracks,midiMute,midiVolume,click,clickVolume,solos]);
  function toggleSolo(i:number){if(i===3&&!solos[3])setClick(true);setSolos(old=>old.map((v,j)=>j===i?!v:v));}
  const rate=clamp(bpm,20,400)/clamp(sourceBpm,20,400);
  const unit=60/clamp(sourceBpm,20,400)/pattern.ppq;
@@ -48,17 +54,24 @@ export default function PracticePlayback({pattern}:{pattern:MidiPattern}){
   line.setAttribute('x',String(px-4));line.setAttribute('y',String(top));line.setAttribute('width','9');line.setAttribute('height',String(bottom-top));
   if(scroll&&follow&&lastRow.current!==y){lastRow.current=y;const r=line.getBoundingClientRect();if(r.top<90||r.bottom>window.innerHeight-120)line.scrollIntoView({block:'center',behavior:'auto'});}
  }
- function stop(reset=false){generation.current++;window.clearInterval(timer.current);player.current?.stop();audio.current.forEach(a=>a?.pause());setPlaying(false);setLoading(false);if(reset){seek.current=0;setTime(0);draw(0,false);lastRow.current=-1;}}
+ function stop(reset=false){generation.current++;priming.current=false;window.clearInterval(timer.current);player.current?.stop();audio.current.forEach(a=>a?.pause());setPlaying(false);setLoading(false);if(reset){seek.current=0;setTime(0);draw(0,false);lastRow.current=-1;}}
  useEffect(()=>()=>{generation.current++;window.clearInterval(timer.current);audio.current.forEach(a=>a?.pause());urls.current.forEach(u=>u&&URL.revokeObjectURL(u));void player.current?.dispose();},[]);
  function jump(value:number){seek.current=clamp(value,0,total);setTime(seek.current);draw(seek.current,false);}
  async function play(){
   stop();setError('');setLoading(true);const token=generation.current;
   const p=player.current??(player.current=new SamplePlayer());
   try{
-   const level=mixRef.current;p.setMidiLevel(level[2]);p.setClickLevel(level[3]);tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)p.setMediaLevel(el,level[i]);});
-   await p.resume();
-   const pitches=[...new Set(pattern.notes.map(n=>n.pitch).filter(n=>SAMPLE_MAP[n]))];await p.prepare(pitches,false);
+   const level=mixRef.current;p.setMidiLevel(level[2]);p.setClickLevel(level[3]);
+   // Request media playback directly within the Play gesture, silently prime each element,
+   // then use the shared transport clock. This reduces iOS autoplay permission failures.
+   priming.current=true;
+   const resume=p.resume();
+   const primed=tracks.map(async(t,i)=>{const el=audio.current[i];if(!t.url||!el)return;p.setMediaLevel(el,0);el.playbackRate=rate;el.preservesPitch=true;await el.play();if(token===generation.current)el.pause();});
+   const pitches=[...new Set(pattern.notes.map(n=>n.pitch).filter(n=>SAMPLE_MAP[n]))];
+   const prepared=p.prepare(pitches,false);
+   await Promise.all([resume,...primed,prepared]);
    if(token!==generation.current)return;
+   priming.current=false;tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)p.setMediaLevel(el,mixRef.current[i]);});
    const events=pattern.notes.filter(n=>SAMPLE_MAP[n.pitch]).map(n=>({n,t:n.tick*unit+midiOffset})).sort((a,b)=>a.t-b.t);
    const beatStep=unit*pattern.ppq*4/pattern.denominator*(pattern.denominator===8&&pattern.numerator>3&&pattern.numerator%3===0?3:1);
    const beats=Math.round(bar*unit/beatStep);
@@ -88,22 +101,22 @@ export default function PracticePlayback({pattern}:{pattern:MidiPattern}){
   }catch(e){if(token===generation.current){stop();setError(e instanceof Error?e.message:String(e));}}
  }
  const busy=playing||loading;
- const field=(label:string,value:number,change:(v:number)=>void,min:number,max:number,step=.01)=><label className="practice-field">{label}<input type="number" inputMode="decimal" value={value} min={min} max={max} step={step} disabled={busy} onChange={e=>{const n=Number(e.target.value);if(Number.isFinite(n))change(clamp(n,min,max));}}/></label>;
+ const field=(label:string,value:number,change:(v:number)=>void,min:number,max:number,step=.01)=><NumberField label={label} value={value} change={change} min={min} max={max} step={step} disabled={busy}/>;
  const controls=(i:number,muted:boolean,mute:()=>void,volume:number,change:(v:number)=>void,label:string)=><div className="practice-mix-strip"><button type="button" className="secondary mix-mute" aria-label={'Mute '+label} title={'Mute '+label} aria-pressed={muted} onClick={mute}>M</button><button type="button" className="secondary mix-solo" aria-label={'Solo '+label} title={'Solo '+label} aria-pressed={solos[i]} onClick={()=>toggleSolo(i)}>S</button><label className="practice-mix-volume"><span>{Math.round(volume*100)}%</span><input aria-label={label+' volume'} type="range" min="0" max="1" step=".01" value={volume} onChange={e=>change(Number(e.target.value))}/></label><span className="practice-mix-state">{levels[i]===0?'Silent':'On'}</span></div>;
- const lane=(start:number,length:number,color:string)=><div className="practice-lane" aria-hidden="true"><span style={{left:clamp(start/total*100,0,100)+'%',width:clamp((Math.min(total,start+length)-Math.max(0,start))/total*100,0,100)+'%',background:color}}/><i style={{left:clamp(time/total*100,0,100)+'%'}}/></div>;
+ const lane=(start:number,length:number,color:string,change:(n:number)=>void)=><div className="practice-lane" title="Drag to move track; use Move field for precise alignment" aria-hidden="true" onPointerDown={e=>{if(busy||!(e.target instanceof HTMLElement)||e.target.tagName!=='SPAN')return;drag.current={pointer:e.pointerId,x:e.clientX,start,scale:total/Math.max(1,e.currentTarget.clientWidth)};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{const d=drag.current;if(d&&d.pointer===e.pointerId&&!busy)change(clamp(Math.round((d.start+(e.clientX-d.x)*d.scale)*100)/100,-3600,3600));}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}} onLostPointerCapture={()=>{drag.current=null;}}><span style={{left:clamp(start/total*100,0,100)+'%',width:clamp((Math.min(total,start+length)-Math.max(0,start))/total*100,0,100)+'%',background:color,cursor:busy?'default':'grab'}}/><i style={{left:clamp(time/total*100,0,100)+'%'}}/></div>;
  return <>
   <div className="panel practice-player practice-mixer">
    <div className="section-head"><h3><Music2 size={18}/> Practice playback</h3><span>{fmt(time/rate)} / {fmt(total/rate)}</span></div>
    {tracks.map((t,i)=><div className="practice-track" key={i}>
     <div className="practice-track-head"><strong>Audio {i+1} <small>{i===0?'· Drums':'· Backing / full mix'}</small></strong><label className="practice-upload"><Upload size={16}/> {t.url?'Replace':'Import'}<input type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.flac" disabled={busy} onChange={e=>{load(i,e.target.files?.[0]);e.target.value='';}}/></label>{t.url&&<button className="secondary" aria-label={'Remove audio '+(i+1)} disabled={busy} onClick={()=>remove(i)}><Trash2 size={16}/></button>}</div>
-    {t.url?<><div className="practice-filename">{t.name} · {fmt(t.duration)}</div>{lane(t.offset,t.duration-t.trimIn-t.trimOut,i===0?'#FFAA66':'#D0B9EA')}<div className="practice-track-controls">{field('Move (s)',t.offset,v=>patch(i,{offset:v}),-3600,3600)}{field('Trim start (s)',t.trimIn,v=>patch(i,{trimIn:v}),0,Math.max(0,t.duration-t.trimOut-.01))}{field('Trim end (s)',t.trimOut,v=>patch(i,{trimOut:v}),0,Math.max(0,t.duration-t.trimIn-.01))}</div>{controls(i,t.mute,()=>patch(i,{mute:!t.mute}),t.volume,v=>patch(i,{volume:v}),"Audio "+(i+1))}</>:<p className="hint">Import an audio file to align with the score.</p>}
+    {t.url?<><div className="practice-filename">{t.name} · {fmt(t.duration)}</div>{lane(t.offset,t.duration-t.trimIn-t.trimOut,i===0?'#FFAA66':'#D0B9EA',v=>patch(i,{offset:v}))}<div className="practice-track-controls">{field('Move (s)',t.offset,v=>patch(i,{offset:v}),-3600,3600)}{field('Trim start (s)',t.trimIn,v=>patch(i,{trimIn:v}),0,Math.max(0,t.duration-t.trimOut-.01))}{field('Trim end (s)',t.trimOut,v=>patch(i,{trimOut:v}),0,Math.max(0,t.duration-t.trimIn-.01))}</div>{controls(i,t.mute,()=>patch(i,{mute:!t.mute}),t.volume,v=>patch(i,{volume:v}),"Audio "+(i+1))}</>:<p className="hint">Import an audio file to align with the score.</p>}
     <audio ref={el=>{audio.current[i]=el;}} src={t.url||undefined} preload="metadata" onLoadedMetadata={e=>{const d=e.currentTarget.duration;if(Number.isFinite(d))patch(i,{duration:d});}} onError={()=>{if(t.url)setError('Unable to decode '+t.name);}}/>
    </div>)}
-   <div className="practice-track"><div className="practice-track-head"><strong>MIDI <small>· Drum notation</small></strong></div>{lane(midiOffset,midiLength,'#B6E4CC')}<div className="practice-track-controls">{field('Move MIDI (s)',midiOffset,setMidiOffset,-3600,3600)}{field('Source BPM',sourceBpm,setSourceBpm,20,400,1)}<small>Offsets and trim use original-tempo seconds. Positive = later.</small></div>{controls(2,midiMute,()=>setMidiMute(v=>!v),midiVolume,setMidiVolume,'MIDI')}</div>
+   <div className="practice-track"><div className="practice-track-head"><strong>MIDI <small>· Drum notation</small></strong></div>{lane(midiOffset,midiLength,'#B6E4CC',setMidiOffset)}<div className="practice-track-controls">{field('Move MIDI (s)',midiOffset,setMidiOffset,-3600,3600)}{field('Source BPM',sourceBpm,setSourceBpm,20,400,1)}<small>Drag a colored track or enter an offset. Positive = later; trim and offset use original-tempo seconds.</small></div>{controls(2,midiMute,()=>setMidiMute(v=>!v),midiVolume,setMidiVolume,'MIDI')}</div>
    <div className="practice-track"><div className="practice-track-head"><strong>Metronome <small>· Click</small></strong></div>{controls(3,!click,()=>setClick(v=>!v),clickVolume,setClickVolume,'Metronome')}</div>
    <div className="practice-tempo"><span>Practice tempo · {Math.round(rate*100)}%</span><div className="practice-transport"><button className="secondary" disabled={busy} onClick={()=>setBpm(v=>clamp(v-5,20,400))}>−5</button><input aria-label="Practice BPM" type="number" min="20" max="400" disabled={busy} value={bpm} onChange={e=>setBpm(clamp(Number(e.target.value)||20,20,400))} style={{width:90,textAlign:'center'}}/><button className="secondary" disabled={busy} onClick={()=>setBpm(v=>clamp(v+5,20,400))}>+5</button><button className="secondary" disabled={busy} onClick={()=>setBpm(sourceBpm)}>Original</button></div></div>
    <input aria-label="Seek playback" type="range" min="0" max={total} step=".01" value={Math.min(time,total)} disabled={busy} onChange={e=>jump(Number(e.target.value))}/>
-   <div className="practice-transport"><button className="secondary" aria-label="Loop" aria-pressed={loop} disabled={busy} onClick={()=>setLoop(v=>!v)}><Repeat size={20}/></button><button className="primary" disabled={busy||tracks.some(t=>!!t.url&&!t.duration)} onClick={()=>void play()}><Play size={20}/>{loading?'Loading…':'Play'}</button><button className="secondary" aria-label="Stop and return to beginning" onClick={()=>stop(true)}><Square size={20}/></button><button className="secondary" aria-pressed={follow} disabled={busy} onClick={()=>setFollow(v=>!v)}>Follow</button></div>
+   <div className="practice-transport"><button className="secondary" aria-label="Loop" aria-pressed={loop} disabled={busy} onClick={()=>setLoop(v=>!v)}><Repeat size={20}/></button><button className="primary" disabled={loading||(!playing&&tracks.some(t=>!!t.url&&!t.duration))} onClick={()=>playing?stop():void play()}>{playing?<Pause size={20}/>:<Play size={20}/>} {loading?'Loading…':playing?'Pause':seek.current>0?'Resume':'Play'}</button><button className="secondary" aria-label="Stop and return to beginning" onClick={()=>stop(true)}><Square size={20}/></button><button className="secondary" aria-pressed={follow} disabled={busy} onClick={()=>setFollow(v=>!v)}>Follow</button></div>
    {error&&<p role="alert">{error}</p>}
   </div>
   <div ref={score} className="practice-score"><Score pattern={pattern}/></div>
