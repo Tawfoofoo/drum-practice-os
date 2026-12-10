@@ -46,7 +46,7 @@ function PracticeMidiEditor({pattern,change,bar,barCount}:{pattern:MidiPattern;c
 export default function PracticePlayback({pattern,onPatternChange,saveRef,initialEditing=false}:{initialEditing?:boolean;pattern:MidiPattern;onPatternChange?:(p:MidiPattern)=>void;saveRef?:MutableRefObject<(()=>Promise<boolean>)|null>}){
  const [ready,setReady]=useState(false),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[editing,setEditing]=useState(initialEditing),[selected,setSelected]=useState<number[]>([]);const files=useRef<(Blob|null)[]>([null,null]),tap=useRef<{x:number;y:number;pointer:number}|null>(null);const selectNotes=useCallback((ids:number[])=>setSelected(ids),[]);
  const [tracks,setTracks]=useState<Track[]>([empty(),empty()]);
- const [midiEditing,setMidiEditing]=useState(false);
+ const [midiEditing,setMidiEditing]=useState(pattern.notes.length===0&&!!onPatternChange);
  const [loopFrom,setLoopFrom]=useState(1),[loopTo,setLoopTo]=useState(0),[snap,setSnap]=useState<SnapMode>('off');
  const cycleDrag=useRef<{pointer:number;mode:'select'|'left'|'right'|'move';anchor:number;from:number;to:number;origin:number;seconds:number;length:number}|null>(null);
  const [bpm,setBpm]=useState(pattern.bpm),[sourceBpm,setSourceBpm]=useState(pattern.bpm);
@@ -65,7 +65,8 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
  const rate=clamp(bpm,20,400)/clamp(sourceBpm,20,400);
  const unit=60/clamp(sourceBpm,20,400)/pattern.ppq;
  const bar=pattern.ppq*pattern.numerator*4/pattern.denominator;
- const midiLength=Math.max(bar,Math.ceil(pattern.notes.reduce((m,n)=>Math.max(m,n.tick+1),0)/bar)*bar)*unit;
+ const minimumBars=Math.max(1,(pattern as MidiPattern&{studioBarCount?:number}).studioBarCount??1);
+ const midiLength=Math.max(bar*minimumBars,Math.ceil(pattern.notes.reduce((m,n)=>Math.max(m,n.tick+1),0)/bar)*bar)*unit;
  const total=Math.max(.1,midiLength+midiOffset,...tracks.map(t=>t.url?t.offset+Math.max(0,t.duration-t.trimIn-t.trimOut):0));
  const barCount=Math.max(1,Math.round(midiLength/(bar*unit)));
  const firstBar=clamp(loopFrom,1,barCount),lastBar=clamp(loopTo||barCount,firstBar,barCount);
