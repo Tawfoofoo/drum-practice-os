@@ -17,8 +17,8 @@ function NumberField({label,value,change,min,max,step=.01,disabled}:{label:strin
  const commit=()=>{const n=Number(draft);const next=draft.trim()&&Number.isFinite(n)?clamp(n,min,max):value;change(next);setDraft(String(next));};
  return <label className="practice-field">{label}<input type="number" inputMode={min<0?'text':'decimal'} value={draft} min={min} max={max} step={step} disabled={disabled} onChange={e=>setDraft(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>;
 }
-export default function PracticePlayback({pattern,onPatternChange,saveRef}:{pattern:MidiPattern;onPatternChange?:(p:MidiPattern)=>void;saveRef?:MutableRefObject<(()=>Promise<boolean>)|null>}){
- const [ready,setReady]=useState(false),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[editing,setEditing]=useState(false),[selected,setSelected]=useState<number[]>([]);const files=useRef<(Blob|null)[]>([null,null]),tap=useRef<{x:number;y:number;pointer:number}|null>(null);const selectNotes=useCallback((ids:number[])=>setSelected(ids),[]);
+export default function PracticePlayback({pattern,onPatternChange,saveRef,initialEditing=false}:{initialEditing?:boolean;pattern:MidiPattern;onPatternChange?:(p:MidiPattern)=>void;saveRef?:MutableRefObject<(()=>Promise<boolean>)|null>}){
+ const [ready,setReady]=useState(false),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[editing,setEditing]=useState(initialEditing),[selected,setSelected]=useState<number[]>([]);const files=useRef<(Blob|null)[]>([null,null]),tap=useRef<{x:number;y:number;pointer:number}|null>(null);const selectNotes=useCallback((ids:number[])=>setSelected(ids),[]);
  const [tracks,setTracks]=useState<Track[]>([empty(),empty()]);
  const [bpm,setBpm]=useState(pattern.bpm),[sourceBpm,setSourceBpm]=useState(pattern.bpm);
  const [midiOffset,setMidiOffset]=useState(0),[midiMute,setMidiMute]=useState(false),[loop,setLoop]=useState(false),[click,setClick]=useState(false),[follow,setFollow]=useState(true),[inferGrace,setInferGrace]=useState(true);

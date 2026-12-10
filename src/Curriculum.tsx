@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Upload, Plus, Trash2, Save } from 'lucide-react';
+import { Upload, Plus, Trash2, Save, Edit3, Play, ArrowLeft } from 'lucide-react';
 import { parseMidi, type MidiPattern } from './midi';
 
 import PracticePlayback from './PracticePlayback';
@@ -21,26 +21,32 @@ export default function Curriculum() {
   const [patterns, setPatterns] = useState<MidiPattern[]>(() => stored<MidiPattern[]>(MIDI_KEY, []));
   const [courses, setCourses] = useState<Course[]>(() => stored(COURSE_KEY, []));
   const [selectedId, setSelectedId] = useState<string>('');
+  const [screen,setScreen]=useState<'courses'|'library'>('courses'),[editing,setEditing]=useState(false),[opening,setOpening]=useState(false);
   const [lessonTarget,setLessonTarget]=useState('');
   const [message, setMessage] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const backupRef=useRef<HTMLInputElement>(null),saveRef=useRef<(()=>Promise<boolean>)|null>(null);
   const [backupBusy,setBackupBusy]=useState(false),[restoreEpoch,setRestoreEpoch]=useState(0);
-  async function backup(){setBackupBusy(true);try{await exportLibrary(patterns,courses);setMessage('Backup exported. Save Practice first to include the latest audio settings.');}catch(e){setMessage('Backup failed: '+String(e));}finally{setBackupBusy(false);}}
+  async function backup(){setBackupBusy(true);try{if(!await persistCurrent())return;await exportLibrary(patterns,courses);setMessage('Backup exported. Save Practice first to include the latest audio settings.');}catch(e){setMessage('Backup failed: '+String(e));}finally{setBackupBusy(false);}}
   async function restore(file?:File){if(!file)return;setBackupBusy(true);try{const data=await importLibrary(file);if(!confirm('Merge backup? Matching IDs will be replaced. Export current library first if needed.'))return;const merge=<T extends {id:string}>(a:T[],b:T[])=>Array.from(new Map([...a,...b].map(x=>[x.id,x])).values());const nextP=merge(patterns,data.patterns),nextC=merge(courses,data.courses);const beforeP=localStorage.getItem(MIDI_KEY),beforeC=localStorage.getItem(COURSE_KEY);try{localStorage.setItem(MIDI_KEY,JSON.stringify(nextP));localStorage.setItem(COURSE_KEY,JSON.stringify(nextC));await writeSessions(data.sessions);}catch(e){if(beforeP===null)localStorage.removeItem(MIDI_KEY);else localStorage.setItem(MIDI_KEY,beforeP);if(beforeC===null)localStorage.removeItem(COURSE_KEY);else localStorage.setItem(COURSE_KEY,beforeC);throw e;}setPatterns(nextP);setCourses(nextC);setRestoreEpoch(v=>v+1);setMessage('Library restored');}catch(e){setMessage('Restore failed: '+String(e));}finally{setBackupBusy(false);if(backupRef.current)backupRef.current.value='';}}
 
 
   useEffect(() => {try{localStorage.setItem(MIDI_KEY,JSON.stringify(patterns));}catch(e){setMessage('MIDI save failed: '+String(e));}},[patterns]);
   useEffect(() => {try{localStorage.setItem(COURSE_KEY,JSON.stringify(courses));}catch(e){setMessage('Course save failed: '+String(e));}},[courses]);
   const selected = patterns.find(p => p.id === selectedId) ?? patterns[0];
+  const activeLesson=courses.flatMap(c=>c.lessons.map(l=>({c,l}))).find(({c,l})=>c.id+'|'+l.id===lessonTarget);
+  async function persistCurrent(){try{if(screen==='library'&&selected){if(!saveRef.current||!await saveRef.current()){setMessage('Stop playback and wait for the project to finish saving.');return false;}}localStorage.setItem(MIDI_KEY,JSON.stringify(patterns));localStorage.setItem(COURSE_KEY,JSON.stringify(courses));return true;}catch(e){setMessage('Project save failed: '+String(e));return false;}}
+  async function navigate(next:'courses'|'library',patternId?:string,edit=false,target?:string){if(opening)return;setOpening(true);try{if(!await persistCurrent())return;if(patternId)setSelectedId(patternId);if(target!==undefined)setLessonTarget(target);setEditing(edit);setScreen(next);window.scrollTo({top:0,behavior:'auto'});}finally{setOpening(false);}}
+  async function saveProject(back=false){if(opening)return;setOpening(true);try{if(!await persistCurrent())return;setMessage('Project saved: '+(selected?.name??''));if(back){setScreen('courses');setEditing(false);window.scrollTo({top:0,behavior:'auto'});}}finally{setOpening(false);}}
 
   async function importMidi(file?: File) {
     if (!file) return;
     try {
+      if(!await persistCurrent())return;
       if (file.size > 5_000_000) throw new Error('MIDI file must not exceed 5 MB.');
       const pattern = parseMidi(await file.arrayBuffer(), file.name);
       setPatterns(old => [...old, pattern]);
-      setSelectedId(pattern.id);
+      setSelectedId(pattern.id);setEditing(true);
       setMessage(`Imported ${pattern.name} (${pattern.notes.length} notes)`);
     } catch (e) { setMessage(e instanceof Error ? e.message : 'MIDI import failed.'); }
     finally { if (fileRef.current) fileRef.current.value = ''; }
@@ -69,22 +75,22 @@ export default function Curriculum() {
   }
 
   return <div className="stack">
-    <section className="panel">
+    <section className="panel"><div className="section-head"><h2>Courses & Projects</h2><span>{courses.length} courses · {patterns.length} projects</span></div><div className="practice-transport"><button className="secondary" aria-pressed={screen==='courses'} disabled={opening||backupBusy} onClick={()=>void navigate('courses')} >Courses</button><button className="secondary" aria-pressed={screen==='library'} disabled={opening||backupBusy} onClick={()=>void navigate('library')}>Project Library</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>void backup()}>Export Library Backup</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>backupRef.current?.click()}>Restore Library Backup</button><input ref={backupRef} type="file" accept=".json,application/json" className="hidden-input" onChange={e=>void restore(e.target.files?.[0])}/></div>{message&&<p role="status">{message}</p>}</section>
+    {screen==='library'&&<section className="panel">
       <div className="section-head"><h2>MIDI Exercise Library</h2><span>{patterns.length} patterns</span></div>
       <p className="hint">Import MIDI from Logic Pro to create exercises and display drum notation.</p>
       <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi" className="hidden-input"
         onChange={e => void importMidi(e.target.files?.[0])} />
       <button className="primary" onClick={() => fileRef.current?.click()}><Upload size={18}/> Import MIDI</button>
-      <div className="practice-transport"><button className="secondary" disabled={backupBusy} onClick={()=>void backup()}>Export Library Backup</button><button className="secondary" disabled={backupBusy} onClick={()=>backupRef.current?.click()}>Restore Library Backup</button><input ref={backupRef} type="file" accept=".json,application/json" className="hidden-input" onChange={e=>void restore(e.target.files?.[0])}/></div>
-      {message && <p role="status">{message}</p>}
+      <div className="practice-transport"><button className="secondary" disabled={opening||backupBusy} onClick={()=>void navigate("courses")}><ArrowLeft size={16}/> Courses</button>{selected&&<><button className="primary" disabled={opening||backupBusy} onClick={()=>void saveProject()}><Save size={16}/> Save Project</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>void saveProject(true)}>Save & Back</button></>}</div>{activeLesson&&<p className="hint">{activeLesson.c.title} / {activeLesson.l.title} · Changes update the linked project.</p>}
       {patterns.length > 0 && <label>Select MIDI exercise
-        <select value={selected?.id ?? ''} onChange={e => setSelectedId(e.target.value)}>
+        <select value={selected?.id ?? ''} disabled={opening||backupBusy} onChange={e => void navigate("library",e.target.value,false,"")}>
           {patterns.map(p => <option key={p.id} value={p.id}>{p.name} · {p.bpm} BPM</option>)}
         </select>
       </label>}
       {selected && <>
         <p><strong>{selected.name}</strong> · {selected.bpm} BPM · {selected.numerator}/{selected.denominator} · {selected.notes.length} notes</p>
-        <PracticePlayback key={`player-${selected.id}-${restoreEpoch}`} pattern={selected} onPatternChange={next=>setPatterns(old=>old.map(p=>p.id===next.id?next:p))} saveRef={saveRef} />
+        <PracticePlayback key={`player-${selected.id}-${restoreEpoch}-${editing?"edit":"open"}`} initialEditing={editing} pattern={selected} onPatternChange={next=>setPatterns(old=>old.map(p=>p.id===next.id?next:p))} saveRef={saveRef} />
         <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,margin:'12px 0'}}><select aria-label="Course and lesson" value={lessonTarget} onChange={e=>setLessonTarget(e.target.value)}><option value="">Choose course / lesson</option>{courses.flatMap(c=>c.lessons.map(l=><option key={c.id+'|'+l.id} value={c.id+'|'+l.id}>{c.title} / {l.title}</option>))}</select><button className="primary" disabled={!lessonTarget||backupBusy} onClick={async()=>{const [courseId,lessonId]=lessonTarget.split('|');if(!courses.some(c=>c.id===courseId&&c.lessons.some(l=>l.id===lessonId)))return;if(!saveRef.current||!await saveRef.current()){setMessage('Stop playback and save practice before saving to course.');return;}setCourses(old=>old.map(c=>c.id!==courseId?c:{...c,lessons:c.lessons.map(l=>l.id!==lessonId?l:{...l,patternIds:[...new Set([...l.patternIds,selected.id])]})}));setMessage('Saved to course lesson: '+selected.name);}}><Save size={18}/> Save to Course</button>{!courses.some(c=>c.lessons.length)&&<small>Create a course and lesson below first.</small>}</div>
         <details className="practice-details"><summary>Acoustic practice & audio input</summary><AudioInputTest key={`input-${selected.id}`} pattern={selected} /></details>
         <p className="hint">Score Preview · Fit to screen</p>
@@ -95,8 +101,8 @@ export default function Curriculum() {
           setSelectedId('');
         }}><Trash2 size={18}/> Delete MIDI</button>
       </>}
-    </section>
-    <section className="panel">
+    </section>}
+    {screen==="courses"&&<section className="panel">
       <div className="section-head"><h2>Courses & Lessons</h2><button className="primary" onClick={addCourse}><Plus size={18}/> Course</button></div>
       {courses.length === 0 && <p className="hint">No courses yet. Select + Course to get started.</p>}
       {courses.map(course => <article key={course.id} className="panel">
@@ -108,7 +114,9 @@ export default function Curriculum() {
               ...c, lessons: c.lessons.map(l => l.id === lesson.id ? { ...l, description: e.target.value } : l)
             }))} placeholder="Practice goals and details" />
           </label>
-          <p className="hint">Link MIDI exercises to this lesson (multiple selections allowed).</p>
+          <div className="stack" style={{gap:6,margin:'10px 0'}}>{lesson.patternIds.map(id=>{const project=patterns.find(p=>p.id===id);return project?<div key={id} style={{display:'flex',alignItems:'center',gap:6,border:'1px solid #454d58',borderRadius:8,padding:8,flexWrap:'wrap'}}><div style={{flex:'1 1 130px'}}><strong>{project.name}</strong><div className="hint">{project.bpm} BPM · {project.numerator}/{project.denominator}</div></div><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('library',id,false,course.id+'|'+lesson.id)}><Play size={14}/> Open</button><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('library',id,true,course.id+'|'+lesson.id)}><Edit3 size={14}/> Edit</button></div>:<small key={id}>Missing linked project · restore a library backup</small>;})}{!lesson.patternIds.length&&<p className="hint">No projects in this lesson.</p>}</div>
+          <button className="secondary" disabled={opening||backupBusy} onClick={()=>void navigate('library',undefined,false,course.id+'|'+lesson.id)}><Plus size={16}/> Add Project</button>
+          <details><summary>Manage linked projects</summary><p className="hint">Link existing projects to this lesson.</p>
           {patterns.length === 0 ? <p className="hint">Import MIDI first.</p> : patterns.map(pattern =>
             <label key={pattern.id} className="checkline" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
               <input type="checkbox" checked={lesson.patternIds.includes(pattern.id)}
@@ -116,9 +124,9 @@ export default function Curriculum() {
               {pattern.name} · {pattern.bpm} BPM
             </label>
           )}
-          <small>Linked: {lesson.patternIds.filter(id => patterns.some(p => p.id === id)).length} MIDI Exercise</small>
+          </details><small>Linked: {lesson.patternIds.filter(id => patterns.some(p => p.id === id)).length} projects</small>
         </div>)}
       </article>)}
-    </section>
+    </section>}
   </div>;
 }

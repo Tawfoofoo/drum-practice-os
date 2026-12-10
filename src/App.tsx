@@ -652,6 +652,7 @@ export default function App() {
               </section>
 
               <TodayKit manage={()=>setTab('settings')} practice={()=>setTab('curriculum')}/>
+              <button className="secondary" onClick={()=>setTab('curriculum')}><Music2 size={18}/> Courses & Projects</button>
               <div className="section-head">
                 <h3>
                   <CalendarDays size={19} /> Adaptive Plan วันนี้
