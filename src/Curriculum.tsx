@@ -39,6 +39,22 @@ export default function Curriculum() {
   async function navigate(next:'courses'|'library',patternId?:string,edit=false,target?:string){if(opening)return;setOpening(true);try{if(!await persistCurrent())return;if(patternId)setSelectedId(patternId);if(target!==undefined)setLessonTarget(target);setEditing(edit);setScreen(next);window.scrollTo({top:0,behavior:'auto'});}finally{setOpening(false);}}
   async function saveProject(back=false){if(opening)return;setOpening(true);try{if(!await persistCurrent())return;setMessage('Project saved: '+(selected?.name??''));if(back){setScreen('courses');setEditing(false);window.scrollTo({top:0,behavior:'auto'});}}finally{setOpening(false);}}
 
+  async function newProject() {
+    if(opening||backupBusy)return;
+    const name=prompt('New project name','Untitled');
+    if(name===null)return;
+    setOpening(true);
+    try{
+      if(!await persistCurrent())return;
+      const project:MidiPattern&{studioBarCount:number}={id:uid(),name:name.trim()||'Untitled',ppq:480,bpm:100,numerator:4,denominator:4,notes:[],source:'new',studioBarCount:4};
+      const next=[...patterns,project];
+      localStorage.setItem(MIDI_KEY,JSON.stringify(next));
+      setPatterns(next);setSelectedId(project.id);setEditing(false);setScreen('library');
+      if(screen==='courses')setLessonTarget('');
+      setMessage('Created project: '+project.name);window.scrollTo({top:0,behavior:'auto'});
+    }catch(e){setMessage('New project failed: '+String(e));}finally{setOpening(false);}
+  }
+
   async function importMidi(file?: File) {
     if (!file) return;
     try {
@@ -75,13 +91,13 @@ export default function Curriculum() {
   }
 
   return <div className="stack">
-    <section className="panel"><div className="section-head"><h2>Courses & Projects</h2><span>{courses.length} courses · {patterns.length} projects</span></div><div className="practice-transport"><button className="secondary" aria-pressed={screen==='courses'} disabled={opening||backupBusy} onClick={()=>void navigate('courses')} >Courses</button><button className="secondary" aria-pressed={screen==='library'} disabled={opening||backupBusy} onClick={()=>void navigate('library')}>Project Library</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>void backup()}>Export Library Backup</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>backupRef.current?.click()}>Restore Library Backup</button><input ref={backupRef} type="file" accept=".json,application/json" className="hidden-input" onChange={e=>void restore(e.target.files?.[0])}/></div>{message&&<p role="status">{message}</p>}</section>
+    <section className="panel"><div className="section-head"><h2>Courses & Projects</h2><span>{courses.length} courses · {patterns.length} projects</span></div><div className="practice-transport"><button className="secondary" aria-pressed={screen==='courses'} disabled={opening||backupBusy} onClick={()=>void navigate('courses')} >Courses</button><button className="secondary" aria-pressed={screen==='library'} disabled={opening||backupBusy} onClick={()=>void navigate('library')}>Project Library</button><button className="primary" disabled={opening||backupBusy} onClick={()=>void newProject()}><Plus size={18}/> New Project</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>void backup()}>Export Library Backup</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>backupRef.current?.click()}>Restore Library Backup</button><input ref={backupRef} type="file" accept=".json,application/json" className="hidden-input" onChange={e=>void restore(e.target.files?.[0])}/></div>{message&&<p role="status">{message}</p>}</section>
     {screen==='library'&&<section className="panel">
       <div className="section-head"><h2>MIDI Exercise Library</h2><span>{patterns.length} patterns</span></div>
-      <p className="hint">Import MIDI from Logic Pro to create exercises and display drum notation.</p>
+      <p className="hint">Create a new project or import MIDI from Logic Pro to create exercises and display drum notation.</p>
       <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi" className="hidden-input"
         onChange={e => void importMidi(e.target.files?.[0])} />
-      <button className="primary" onClick={() => fileRef.current?.click()}><Upload size={18}/> Import MIDI</button>
+      <button className="primary" disabled={opening||backupBusy} onClick={() => fileRef.current?.click()}><Upload size={18}/> Import MIDI</button>
       <div className="practice-transport"><button className="secondary" disabled={opening||backupBusy} onClick={()=>void navigate("courses")}><ArrowLeft size={16}/> Courses</button>{selected&&<><button className="primary" disabled={opening||backupBusy} onClick={()=>void saveProject()}><Save size={16}/> Save Project</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>void saveProject(true)}>Save & Back</button></>}</div>{activeLesson&&<p className="hint">{activeLesson.c.title} / {activeLesson.l.title} · Changes update the linked project.</p>}
       {patterns.length > 0 && <label>Select MIDI exercise
         <select value={selected?.id ?? ''} disabled={opening||backupBusy} onChange={e => void navigate("library",e.target.value,false,"")}>
@@ -117,7 +133,7 @@ export default function Curriculum() {
           <div className="stack" style={{gap:6,margin:'10px 0'}}>{lesson.patternIds.map(id=>{const project=patterns.find(p=>p.id===id);return project?<div key={id} style={{display:'flex',alignItems:'center',gap:6,border:'1px solid #454d58',borderRadius:8,padding:8,flexWrap:'wrap'}}><div style={{flex:'1 1 130px'}}><strong>{project.name}</strong><div className="hint">{project.bpm} BPM · {project.numerator}/{project.denominator}</div></div><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('library',id,false,course.id+'|'+lesson.id)}><Play size={14}/> Open</button><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('library',id,true,course.id+'|'+lesson.id)}><Edit3 size={14}/> Edit</button></div>:<small key={id}>Missing linked project · restore a library backup</small>;})}{!lesson.patternIds.length&&<p className="hint">No projects in this lesson.</p>}</div>
           <button className="secondary" disabled={opening||backupBusy} onClick={()=>void navigate('library',undefined,false,course.id+'|'+lesson.id)}><Plus size={16}/> Add Project</button>
           <details><summary>Manage linked projects</summary><p className="hint">Link existing projects to this lesson.</p>
-          {patterns.length === 0 ? <p className="hint">Import MIDI first.</p> : patterns.map(pattern =>
+          {patterns.length === 0 ? <p className="hint">Create a new project or import MIDI first.</p> : patterns.map(pattern =>
             <label key={pattern.id} className="checkline" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
               <input type="checkbox" checked={lesson.patternIds.includes(pattern.id)}
                 onChange={() => togglePattern(course.id, lesson.id, pattern.id)} />
