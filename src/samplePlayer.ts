@@ -1,3 +1,4 @@
+import {LocalSoundLibrary, type SoundKit, type SoundInstrument, instrumentFor, velocitySamples} from './localSoundLibrary';
 export const SAMPLE_MAP: Readonly<Record<number,string>> = {
   35:'kick',36:'kick',37:'snare_crossstick',38:'snare',39:'hand_clap',40:'snare_rimshot',
   41:'floor_tom_2',42:'hihat_closed',43:'floor_tom_1',44:'hihat_pedal',45:'floor_tom_1',
@@ -5,6 +6,8 @@ export const SAMPLE_MAP: Readonly<Record<number,string>> = {
   52:'china',53:'ride_bell',55:'splash',57:'crash_2',59:'ride_bow'
 };
 export class SamplePlayer {
+  constructor(private library?:LocalSoundLibrary,private kit?:SoundKit){}
+  private counters=new Map<string,number>();
   private ctx: AudioContext | null = null;
   private buffers = new Map<string,AudioBuffer>();
   private active = new Set<AudioBufferSourceNode>();
@@ -23,27 +26,46 @@ export class SamplePlayer {
   async prepare(pitches:number[],resume=true) {
     const ctx=this.ctx ?? (this.ctx=new AudioContext());
     if(resume)await this.resume();
-    const names=[...new Set(pitches.map(p=>SAMPLE_MAP[p]).filter(Boolean))];
+    const instruments=this.kit?pitches.map(p=>instrumentFor(this.kit!,p)).filter((i):i is SoundInstrument=>!!i):[];
+    for(const inst of new Set(instruments))await this.prepareInstrument(inst);
+    const names=[...new Set(pitches.filter(p=>!this.kit||!instrumentFor(this.kit,p)).map(p=>SAMPLE_MAP[p]).filter(Boolean))];
     await Promise.all(names.filter(n=>!this.buffers.has(n)).map(async n=>{
       const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),12000);try{const response=await fetch('/samples/'+n+'.wav',{signal:controller.signal});if(!response.ok)throw new Error('Cannot load sample: '+n+' ('+response.status+')');const data=await response.arrayBuffer();this.buffers.set(n,await ctx.decodeAudioData(data));}finally{window.clearTimeout(timeout);}
     }));
   }
+  async prepareInstrument(inst:SoundInstrument){
+    if(!this.library)throw Error('No local Sound Library');
+    const ctx=this.ctx??(this.ctx=new AudioContext());
+    for(const s of inst.samples){if(!this.buffers.has(s.path))this.buffers.set(s.path,await ctx.decodeAudioData(await this.library.sample(s)));}
+  }
+  fallbackPitches(pitches:number[]){return this.kit?pitches.filter(p=>!instrumentFor(this.kit!,p)):[];}
+  private localBuffer(inst:SoundInstrument,velocity:number){
+    const list=velocitySamples(inst,velocity).filter(s=>this.buffers.has(s.path));if(!list.length)return;
+    const key=inst.id+':'+list.map(s=>s.path).join('|'),n=this.counters.get(key)||0;
+    this.counters.set(key,n+1);return this.buffers.get(list[n%list.length].path);
+  }
+  audition(inst:SoundInstrument,velocity:number,when:number){const buffer=this.localBuffer(inst,velocity);if(buffer)this.trigger(buffer,0.5,when,inst.id==='open_hihat',inst.id.includes('hihat'));}
   get audioState(){return this.ctx?.state??'not started';}
   get currentTime(){return this.ctx?.currentTime ?? 0;}
   hit(pitch:number,velocity:number,when:number){
-    const ctx=this.ctx,buffer=this.buffers.get(SAMPLE_MAP[pitch]);
-    if(!ctx || !buffer || velocity<=0)return;
+    if(velocity<=0)return;
+    const inst=this.kit?instrumentFor(this.kit,pitch):undefined;
+    const buffer=inst?this.localBuffer(inst,velocity):this.buffers.get(SAMPLE_MAP[pitch]);
+    if(buffer)this.trigger(buffer,inst?0.5:0.35*Math.pow(Math.min(127,velocity)/127,1.5),when,pitch===46,[42,44,46].includes(pitch));
+  }
+  private trigger(buffer:AudioBuffer,level:number,when:number,openHat:boolean,choke:boolean){
+    const ctx=this.ctx;if(!ctx)return;
     const at=Math.max(ctx.currentTime,when);
-    if([42,44,46].includes(pitch)){
+    if(choke){
       for(const hat of this.hats){try{hat.stop(at);}catch{}}
       this.hats.clear();
     }
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=buffer;
-    gain.gain.value=0.35*Math.pow(Math.min(127,velocity)/127,1.5);
+    gain.gain.value=level;
     source.connect(gain);gain.connect(ctx.destination);
     this.active.add(source);
-    if(pitch===46)this.hats.add(source);
+    if(openHat)this.hats.add(source);
     source.onended=()=>{this.active.delete(source);this.hats.delete(source);source.disconnect();gain.disconnect();};
     source.start(at);
   }
@@ -54,7 +76,7 @@ export class SamplePlayer {
   }
   async dispose(){
     this.stop();
-    const ctx=this.ctx;this.ctx=null;this.buffers.clear();
+    const ctx=this.ctx;this.ctx=null;this.buffers.clear();this.counters.clear();
     if(ctx && ctx.state!=='closed')await ctx.close();
   }
 }
