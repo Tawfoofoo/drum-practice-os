@@ -1,5 +1,5 @@
 import {memo,useCallback,useEffect,useRef,useState,type MutableRefObject} from 'react';
-import {Play,Pause,Square,Repeat,Upload,Music2,Trash2,SkipBack,Timer} from 'lucide-react';
+import {Play,Pause,Square,Repeat,Upload,Music2,Trash2,Timer} from 'lucide-react';
 import type {MidiPattern,DrumNote} from './midi';
 import {readSession,writeSessions,type Session} from './practiceStorage';
 import {SamplePlayer,SAMPLE_MAP} from './samplePlayer';
@@ -180,8 +180,7 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
   <div className="panel practice-player practice-mixer">
    <div className="section-head"><h3><Music2 size={18}/> Practice playback</h3><span>{fmt(time/rate)} / {fmt(total/rate)}</span></div>
    <div className="practice-transport" aria-label="Playback controls" style={{justifyContent:'flex-start',gap:6,margin:'4px 0 10px'}}>
-    <button type="button" className="secondary" aria-label="Return to beginning" title="Return to beginning" disabled={!ready||saving} onClick={()=>stop(true)}><SkipBack size={20}/></button>
-    <button type="button" className="secondary" aria-label="Stop" title="Stop" disabled={!ready||saving} onClick={()=>stop(true)}><Square size={20}/></button>
+    <button type="button" className="secondary" aria-label="Stop and return to beginning" title="Stop and return to beginning" disabled={!ready||saving} onClick={()=>stop(true)}><Square size={20}/></button>
     <button type="button" className="primary" aria-label={loading?'Loading audio':playing?'Pause':'Play'} title={playing?'Pause':'Play'} disabled={!ready||saving||loading||(!playing&&tracks.some(t=>!!t.url&&!t.duration))} onClick={()=>playing?stop():void play()}>{playing?<Pause size={20}/>:<Play size={20}/>}</button>
     {cycleButton()}
     <button type="button" className="secondary" aria-label="Metronome" title="Metronome" aria-pressed={click} disabled={!ready||saving} onClick={()=>setClick(v=>!v)}><Timer size={20}/></button>
