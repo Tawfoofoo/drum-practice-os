@@ -11,7 +11,10 @@ type Track={video?:boolean;name:string;url:string;duration:number;trimIn:number;
 const empty=():Track=>({name:'',url:'',duration:0,trimIn:0,trimOut:0,offset:0,volume:0.8,mute:false});
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 type SnapMode='off'|'beat'|'bar';
-type VideoSession=Session&{loopFrom?:number;loopTo?:number;snap?:SnapMode};
+const subdivisionChoices=[1,2,3,4,6,8,12] as const;
+type Subdivision=typeof subdivisionChoices[number];
+const isSubdivision=(v:unknown):v is Subdivision=>subdivisionChoices.some(n=>n===v);
+type VideoSession=Session&{loopFrom?:number;loopTo?:number;snap?:SnapMode;subdivision?:Subdivision};
 const Score=memo(DrumScore);
 const fmt=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
 
@@ -51,13 +54,14 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
  const cycleDrag=useRef<{pointer:number;mode:'select'|'left'|'right'|'move';anchor:number;from:number;to:number;origin:number;seconds:number;length:number}|null>(null);
  const [bpm,setBpm]=useState(pattern.bpm),[sourceBpm,setSourceBpm]=useState(pattern.bpm);
  const [midiOffset,setMidiOffset]=useState(0),[midiMute,setMidiMute]=useState(false),[loop,setLoop]=useState(false),[click,setClick]=useState(false),[follow,setFollow]=useState(true),[inferGrace,setInferGrace]=useState(true);
+ const [subdivision,setSubdivision]=useState<Subdivision>(1);
  const loopRef=useRef(false);
  function setCycle(value:boolean){loopRef.current=value;setLoop(value);}
  const [solos,setSolos]=useState<boolean[]>([false,false,false,false]),[midiVolume,setMidiVolume]=useState(1),[clickVolume,setClickVolume]=useState(.7);
  const [playing,setPlaying]=useState(false),[loading,setLoading]=useState(false),[time,setTime]=useState(0),[error,setError]=useState('');
  const player=useRef<SamplePlayer|null>(null),timer=useRef<number|undefined>(undefined),generation=useRef(0),audio=useRef<(HTMLMediaElement|null)[]>([null,null]),urls=useRef<string[]>(['','']),score=useRef<HTMLDivElement>(null),lastRow=useRef(-1),seek=useRef(0);
- useEffect(()=>{let alive=true;void readSession(pattern.id).then(s=>{if(!alive||!s)return;files.current=s.tracks.map(t=>t.blob);setTracks(s.tracks.map(({blob,...t},i)=>{const url=blob?URL.createObjectURL(blob):'';urls.current[i]=url;return {...t,url,video:!!blob&&(blob.type.startsWith('video/')||/\.(mp4|mov|m4v|webm)$/i.test(t.name))};}));setBpm(s.bpm);setSourceBpm(s.sourceBpm);setMidiOffset(s.midiOffset);setMidiMute(s.midiMute);setCycle(!!s.loop);const range=s as VideoSession;setSnap(range.snap==='bar'||range.snap==='beat'?range.snap:'off');setLoopFrom(Number.isInteger(range.loopFrom)&&range.loopFrom!>0?range.loopFrom!:1);setLoopTo(Number.isInteger(range.loopTo)&&range.loopTo!>=0?range.loopTo!:0);setClick(s.click);setFollow(s.follow);setInferGrace(s.inferGrace);setSolos(s.solos);setMidiVolume(s.midiVolume);setClickVolume(s.clickVolume);setNotice('Saved practice restored');}).catch(e=>{if(alive)setError('Restore failed: '+String(e));}).finally(()=>{if(alive)setReady(true);});return()=>{alive=false;};},[pattern.id]);
- async function savePractice(){if(!ready||playing||loading||saving)return false;setSaving(true);try{const record:VideoSession={id:pattern.id,version:1,loopFrom,loopTo,snap,tracks:tracks.map(({url,...t},i)=>({...t,blob:files.current[i]})),bpm,sourceBpm,midiOffset,midiMute,loop,click,follow,inferGrace,solos,midiVolume,clickVolume};await writeSessions([record]);setNotice('Practice saved · media, loop, alignment and mixer');return true;}catch(e){setError('Practice save failed: '+String(e));return false;}finally{setSaving(false);}}
+ useEffect(()=>{let alive=true;void readSession(pattern.id).then(s=>{if(!alive||!s)return;files.current=s.tracks.map(t=>t.blob);setTracks(s.tracks.map(({blob,...t},i)=>{const url=blob?URL.createObjectURL(blob):'';urls.current[i]=url;return {...t,url,video:!!blob&&(blob.type.startsWith('video/')||/\.(mp4|mov|m4v|webm)$/i.test(t.name))};}));setBpm(s.bpm);setSourceBpm(s.sourceBpm);setMidiOffset(s.midiOffset);setMidiMute(s.midiMute);setCycle(!!s.loop);const range=s as VideoSession;setSubdivision(isSubdivision(range.subdivision)?range.subdivision:1);setSnap(range.snap==='bar'||range.snap==='beat'?range.snap:'off');setLoopFrom(Number.isInteger(range.loopFrom)&&range.loopFrom!>0?range.loopFrom!:1);setLoopTo(Number.isInteger(range.loopTo)&&range.loopTo!>=0?range.loopTo!:0);setClick(s.click);setFollow(s.follow);setInferGrace(s.inferGrace);setSolos(s.solos);setMidiVolume(s.midiVolume);setClickVolume(s.clickVolume);setNotice('Saved practice restored');}).catch(e=>{if(alive)setError('Restore failed: '+String(e));}).finally(()=>{if(alive)setReady(true);});return()=>{alive=false;};},[pattern.id]);
+ async function savePractice(){if(!ready||playing||loading||saving)return false;setSaving(true);try{const record:VideoSession={id:pattern.id,version:1,loopFrom,loopTo,snap,subdivision,tracks:tracks.map(({url,...t},i)=>({...t,blob:files.current[i]})),bpm,sourceBpm,midiOffset,midiMute,loop,click,follow,inferGrace,solos,midiVolume,clickVolume};await writeSessions([record]);setNotice('Practice saved · media, loop, alignment and mixer');return true;}catch(e){setError('Practice save failed: '+String(e));return false;}finally{setSaving(false);}}
  useEffect(()=>{if(!saveRef)return;saveRef.current=savePractice;return()=>{saveRef.current=null;};});
  function mark(v:NonNullable<DrumNote['sticking']>|'accent'|'marcato'|'clear'){if(!onPatternChange||!selected.length||playing||loading||saving)return;const all=selected.every(i=>v==='accent'||v==='marcato'?pattern.notes[i]?.articulation?.includes(v):pattern.notes[i]?.sticking===v);onPatternChange({...pattern,notes:pattern.notes.map((n,i)=>{if(!selected.includes(i))return n;if(v==='clear')return {...n,sticking:undefined,articulation:n.articulation?.filter(a=>a!=='accent'&&a!=='marcato')};if(v==='accent'||v==='marcato'){const other=(n.articulation??[]).filter(a=>a!=='accent'&&a!=='marcato');return {...n,articulation:all?other:[...other,v]};}return {...n,sticking:all?undefined:v};})});}
  const levels=[...tracks.map(t=>t.mute?0:t.volume),midiMute?0:midiVolume,click?clickVolume:0].map((v,i)=>solos.some(Boolean)&&!solos[i]?0:v);
@@ -67,6 +71,12 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
  const rate=clamp(bpm,20,400)/clamp(sourceBpm,20,400);
  const unit=60/clamp(sourceBpm,20,400)/pattern.ppq;
  const bar=pattern.ppq*pattern.numerator*4/pattern.denominator;
+ const compound=pattern.denominator===8&&pattern.numerator>3&&pattern.numerator%3===0;
+ const meterOptions=['2/4','3/4','4/4','5/4','6/8','7/8','9/8','12/8'];
+ const meterValue=pattern.numerator+'/'+pattern.denominator;
+ const mixedMeter=!!pattern.meterChanges?.some(m=>m.tick>0);
+ function changeMeter(value:string){if(!onPatternChange||mixedMeter||!meterOptions.includes(value)||value===meterValue)return;const [numerator,denominator]=value.split('/').map(Number);onPatternChange({...pattern,numerator,denominator,meterChanges:[{tick:0,numerator,denominator}]});}
+ const subdivisionLabel=(n:Subdivision)=>n===1?'Beat':compound?({2:'Duplet',3:'1/8',4:'4 / beat',6:'1/16',8:'8 / beat',12:'1/32'} as Record<number,string>)[n]:pattern.denominator===4?({2:'1/8',3:'1/8T',4:'1/16',6:'1/16T',8:'1/32',12:'1/32T'} as Record<number,string>)[n]:n+' / beat';
  const minimumBars=Math.max(1,(pattern as MidiPattern&{studioBarCount?:number}).studioBarCount??1);
  const midiLength=Math.max(bar*minimumBars,Math.ceil(pattern.notes.reduce((m,n)=>Math.max(m,n.tick+1),0)/bar)*bar)*unit;
  const total=Math.max(.1,midiLength+midiOffset,...tracks.map(t=>t.url?t.offset+Math.max(0,t.duration-t.trimIn-t.trimOut):0));
@@ -117,10 +127,11 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
    priming.current=false;tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)p.setMediaLevel(el,mixRef.current[i]);});
    const events=pattern.notes.filter(n=>SAMPLE_MAP[n.pitch]).map(n=>({n,t:n.tick*unit+midiOffset})).sort((a,b)=>a.t-b.t);
    const beatStep=unit*pattern.ppq*4/pattern.denominator*(pattern.denominator===8&&pattern.numerator>3&&pattern.numerator%3===0?3:1);
-   const beats=Math.round(bar*unit/beatStep);
+   const clickStep=beatStep/subdivision;
+   const clicksPerBar=Math.max(1,Math.round(bar*unit/clickStep));
    const initialStart=loopRef.current?loopStart:0,initialEnd=loopRef.current?loopEnd:total;
    let origin=seek.current<initialStart||seek.current>=initialEnd-.02?initialStart:seek.current,base=p.currentTime+.10,index=0,clickIndex=0;
-   const resetIndices=()=>{index=events.findIndex(e=>e.t>=origin);if(index<0)index=events.length;clickIndex=Math.max(0,Math.ceil((origin-midiOffset)/beatStep));lastRow.current=-1;};
+   const resetIndices=()=>{index=events.findIndex(e=>e.t>=origin);if(index<0)index=events.length;clickIndex=Math.max(0,Math.ceil((origin-midiOffset)/clickStep));lastRow.current=-1;};
    resetIndices();
    // Native media rate adjustment preserves pitch on supported browsers; all lanes use one transport clock.
    const pending=[false,false];
@@ -138,7 +149,7 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
     const now=p.currentTime,t=origin+(now-base)*rate,cycling=loopRef.current,end=cycling?loopEnd:total,horizon=Math.min(t+.08*rate,end-0.000001);
     if(now>=base&&(t>=end||(cycling&&t<loopStart))){if(!cycling){stop(true);return;}p.stop();audio.current.forEach(a=>a?.pause());origin=loopStart;base=now+.03;resetIndices();seek.current=origin;setTime(origin);draw(origin,true);return;}
     while(index<events.length&&events[index].t<=horizon){const e=events[index++];if(e.t>=t-.04*rate&&e.t<end)p.hit(e.n.pitch,e.n.velocity,base+(e.t-origin)/rate);}
-    while(midiOffset+clickIndex*beatStep<=horizon&&midiOffset+clickIndex*beatStep<end){const at=midiOffset+clickIndex*beatStep;if(at>=t-.04*rate)p.click(base+(at-origin)/rate,clickIndex%beats===0);clickIndex++;}
+    while(midiOffset+clickIndex*clickStep<=horizon&&midiOffset+clickIndex*clickStep<end){const at=midiOffset+clickIndex*clickStep;if(at>=t-.04*rate)p.click(base+(at-origin)/rate,clickIndex%clicksPerBar===0);clickIndex++;}
     
     if(t>=origin){seek.current=t;setTime(t);draw(t,true);sync(t);}
    };
@@ -185,6 +196,8 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
     {cycleButton()}
     <button type="button" className="secondary" aria-label="Metronome" title="Metronome" aria-pressed={click} disabled={!ready||saving} onClick={()=>setClick(v=>!v)}><Timer size={20}/></button>
     <label style={{display:'inline-flex',alignItems:'center',gap:5,margin:0,fontSize:12,fontVariantNumeric:'tabular-nums'}}>BPM <input aria-label="Practice BPM" type="number" min="20" max="400" disabled={busy} value={bpm} onChange={e=>setBpm(clamp(Number(e.target.value)||20,20,400))} style={{width:76,textAlign:'center',fontWeight:650,margin:0}}/></label>
+    <select aria-label="Time signature" title={mixedMeter?'Imported meter changes preserved':'Time signature'} value={meterValue} disabled={busy||!onPatternChange||mixedMeter} onChange={e=>changeMeter(e.target.value)} style={{width:'auto',minHeight:44,margin:0}}>{!meterOptions.includes(meterValue)&&<option value={meterValue}>{meterValue}</option>}{meterOptions.map(m=><option key={m} value={m}>{m}</option>)}</select>
+    <select aria-label="Metronome subdivision" title="Metronome subdivision" value={subdivision} disabled={busy} onChange={e=>{const n=Number(e.target.value);if(isSubdivision(n))setSubdivision(n);}} style={{width:'auto',minHeight:44,margin:0}}>{subdivisionChoices.map(n=><option key={n} value={n}>{subdivisionLabel(n)}</option>)}</select>
     <button type="button" className="secondary" aria-pressed={follow} disabled={busy} title="Follow score during playback" onClick={()=>setFollow(v=>!v)}>Follow</button>
    </div>
    {loading&&<small role="status">Loading audio…</small>}
