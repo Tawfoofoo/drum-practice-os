@@ -1,6 +1,6 @@
 import {memo,useCallback,useEffect,useRef,useState,type MutableRefObject} from 'react';
 import {Play,Pause,Square,Repeat,Upload,Music2,Trash2,Timer} from 'lucide-react';
-import type {MidiPattern,DrumNote} from './midi';
+import {parseMidi,type MidiPattern,type DrumNote} from './midi';
 import {readSession,writeSessions,type Session} from './practiceStorage';
 import {SamplePlayer,SAMPLE_MAP} from './samplePlayer';
 import DrumScore from './DrumScore';
@@ -53,6 +53,11 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
  const [loopFrom,setLoopFrom]=useState(1),[loopTo,setLoopTo]=useState(0),[snap,setSnap]=useState<SnapMode>('off');
  const cycleDrag=useRef<{pointer:number;mode:'select'|'left'|'right'|'move';anchor:number;from:number;to:number;origin:number;seconds:number;length:number}|null>(null);
  const [bpm,setBpm]=useState(pattern.bpm),[sourceBpm,setSourceBpm]=useState(pattern.bpm);
+ const [bpmDraft,setBpmDraft]=useState(String(pattern.bpm));
+ const [removedNotes,setRemovedNotes]=useState<DrumNote[]|null>(null);
+ const midiFileRef=useRef<HTMLInputElement>(null);
+ useEffect(()=>setBpmDraft(String(bpm)),[bpm]);
+ function commitBpm(){const n=Number(bpmDraft);const next=bpmDraft.trim()&&Number.isFinite(n)?clamp(Math.round(n),20,400):bpm;setBpm(next);setBpmDraft(String(next));}
  const [midiOffset,setMidiOffset]=useState(0),[midiMute,setMidiMute]=useState(false),[loop,setLoop]=useState(false),[click,setClick]=useState(false),[follow,setFollow]=useState(true),[inferGrace,setInferGrace]=useState(true);
  const [subdivision,setSubdivision]=useState<Subdivision>(1);
  const loopRef=useRef(false);
@@ -157,6 +162,32 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
   }catch(e){if(token===generation.current){stop();setError(e instanceof Error?e.message:String(e));}}
  }
  const busy=playing||loading||!ready||saving;
+ function removeMidi(){
+  if(readOnly||busy||!onPatternChange||!pattern.notes.length)return;
+  if(!window.confirm('Remove MIDI notes from this project? Audio, video and the project stay. Linked course lessons use this same project and will also show the updated notation.'))return;
+  setRemovedNotes(pattern.notes);setSelected([]);setMidiEditing(false);setEditing(false);
+  const next:MidiPattern&{studioBarCount:number}={...pattern,notes:[],studioBarCount:barCount};
+  onPatternChange(next);setNotice('MIDI removed · audio and video retained');
+ }
+ async function importProjectMidi(file?:File){
+  if(!file||readOnly||busy||!onPatternChange)return;
+  if(pattern.notes.length&&!window.confirm('Replace MIDI notes in this project? Audio, video and project timing stay. Linked course lessons use this same project.'))return;
+  setLoading(true);setError('');
+  try{
+   if(file.size>5_000_000)throw new Error('MIDI file must not exceed 5 MB.');
+   const imported=parseMidi(await file.arrayBuffer(),file.name);
+   if(!imported.notes.length)throw new Error('No MIDI notes found.');
+   const scale=pattern.ppq/imported.ppq;
+   const notes=imported.notes.map(n=>({...n,tick:Math.round(n.tick*scale),duration:Math.max(1,Math.round(n.duration*scale))}));
+   onPatternChange({...pattern,notes});setRemovedNotes(null);setSelected([]);setEditing(false);setMidiEditing(false);
+   const timingDiffers=Math.abs(imported.bpm-sourceBpm)>.01||imported.numerator!==pattern.numerator||imported.denominator!==pattern.denominator||!!imported.meterChanges?.some(m=>m.tick>0);
+   setNotice('MIDI imported: '+file.name+' · project media and timing retained'+(timingDiffers?' · check Source BPM and time signature against the reference':''));
+  }catch(e){setError(e instanceof Error?e.message:String(e));}finally{setLoading(false);}
+ }
+ function undoRemoveMidi(){
+  if(readOnly||busy||!onPatternChange||!removedNotes||pattern.notes.length)return;
+  onPatternChange({...pattern,notes:removedNotes});setRemovedNotes(null);setNotice('MIDI restored');
+ }
  const cycleButton=()=> <button type="button" className="secondary" aria-label="Loop" aria-pressed={loop} disabled={!ready||saving} title={loop?'Turn cycle off':'Turn cycle on'} onClick={()=>setCycle(!loopRef.current)} style={loop?{background:'#F6CD48',color:'#27230F',borderColor:'#F6CD48'}:undefined}><Repeat size={20}/></button>;
  const field=(label:string,value:number,change:(v:number)=>void,min:number,max:number,step=.01)=><NumberField label={label} value={value} change={change} min={min} max={max} step={step} disabled={busy}/>;
  const controls=(i:number,muted:boolean,mute:()=>void,volume:number,change:(v:number)=>void,label:string)=><div className="practice-mix-strip">{i!==3&&<button type="button" className="secondary mix-mute" aria-label={'Mute '+label} title={'Mute '+label} aria-pressed={muted} onClick={mute}>M</button>}<button type="button" className="secondary mix-solo" aria-label={'Solo '+label} title={'Solo '+label} aria-pressed={solos[i]} onClick={()=>toggleSolo(i)}>S</button><label className="practice-mix-volume"><span>{Math.round(volume*100)}%</span><input aria-label={label+' volume'} type="range" min="0" max="1" step=".01" value={volume} onChange={e=>change(Number(e.target.value))}/></label><span className="practice-mix-state">{levels[i]===0?'Silent':'On'}</span></div>;
@@ -195,7 +226,7 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
     <button type="button" className="primary" aria-label={loading?'Loading audio':playing?'Pause':'Play'} title={playing?'Pause':'Play'} disabled={!ready||saving||loading||(!playing&&tracks.some(t=>!!t.url&&!t.duration))} onClick={()=>playing?stop():void play()}>{playing?<Pause size={20}/>:<Play size={20}/>}</button>
     {cycleButton()}
     <button type="button" className="secondary" aria-label="Metronome" title="Metronome" aria-pressed={click} disabled={!ready||saving} onClick={()=>setClick(v=>!v)}><Timer size={20}/></button>
-    <label style={{display:'inline-flex',alignItems:'center',gap:5,margin:0,fontSize:12,fontVariantNumeric:'tabular-nums'}}>BPM <input aria-label="Practice BPM" type="number" min="20" max="400" disabled={busy} value={bpm} onChange={e=>setBpm(clamp(Number(e.target.value)||20,20,400))} style={{width:76,textAlign:'center',fontWeight:650,margin:0}}/></label>
+    <label style={{display:'inline-flex',alignItems:'center',gap:5,margin:0,fontSize:12,fontVariantNumeric:'tabular-nums'}}>BPM <input aria-label="Practice BPM" type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" disabled={busy} value={bpmDraft} onFocus={e=>e.currentTarget.select()} onChange={e=>setBpmDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitBpm} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}} style={{width:76,textAlign:'center',fontWeight:650,margin:0}}/></label>
     {!readOnly&&<select aria-label="Time signature" title={mixedMeter?'Imported meter changes preserved':'Time signature'} value={meterValue} disabled={busy||!onPatternChange||mixedMeter} onChange={e=>changeMeter(e.target.value)} style={{width:'auto',minHeight:44,margin:0}}>{!meterOptions.includes(meterValue)&&<option value={meterValue}>{meterValue}</option>}{meterOptions.map(m=><option key={m} value={m}>{m}</option>)}</select>}
     <select aria-label="Metronome subdivision" title="Metronome subdivision" value={subdivision} disabled={busy} onChange={e=>{const n=Number(e.target.value);if(isSubdivision(n))setSubdivision(n);}} style={{width:'auto',minHeight:44,margin:0}}>{subdivisionChoices.map(n=><option key={n} value={n}>{subdivisionLabel(n)}</option>)}</select>
     <button type="button" className="secondary" aria-pressed={follow} disabled={busy} title="Follow score during playback" onClick={()=>setFollow(v=>!v)}>Follow</button>
@@ -211,7 +242,7 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
     <div className="practice-track-head"><strong>{t.video?'Video':`Audio ${i+1}`} <small>{t.video?'· Reference':i===0?'· Drums':'· Backing / full mix'}</small></strong>{!readOnly&&<label className="practice-upload"><Upload size={16}/> {t.url?'Replace':'Import'}<input type="file" accept="audio/*,video/*,.wav,.mp3,.m4a,.aac,.flac,.mp4,.mov,.m4v,.webm" disabled={busy} onChange={e=>{load(i,e.target.files?.[0]);e.target.value='';}}/></label>}{!readOnly&&t.url&&<button className="secondary" aria-label={'Remove audio '+(i+1)} disabled={busy} onClick={()=>remove(i)}><Trash2 size={16}/></button>}</div>
     {t.url?<><div className="practice-filename">{t.name} · {fmt(t.duration)}</div>{lane(t.offset,t.duration-t.trimIn-t.trimOut,i===0?'#FFAA66':'#D0B9EA',v=>patch(i,{offset:v}))}{!readOnly&&<details className="practice-details"><summary>Alignment / trim</summary><div className="practice-track-controls">{field('Move (s)',t.offset,v=>patch(i,{offset:v}),-3600,3600)}{field('Trim start (s)',t.trimIn,v=>patch(i,{trimIn:v}),0,Math.max(0,t.duration-t.trimOut-.01))}{field('Trim end (s)',t.trimOut,v=>patch(i,{trimOut:v}),0,Math.max(0,t.duration-t.trimIn-.01))}</div></details>}{controls(i,t.mute,()=>patch(i,{mute:!t.mute}),t.volume,v=>patch(i,{volume:v}),"Audio "+(i+1))}</>:<p className="hint">Import audio or one reference video (MP4 H.264 recommended, up to 100 MB).</p>}
    </div>)}
-   <div className="practice-track"><div className="practice-track-head"><strong>MIDI <small>· Drum notation</small></strong>{onPatternChange&&<button type="button" className="secondary" disabled={busy} aria-pressed={midiEditing} onClick={()=>{setMidiEditing(v=>!v);setEditing(false);setSelected([]);}}>{midiEditing?'Close MIDI editor':'Edit MIDI'}</button>}</div>{lane(midiOffset,midiLength,'#B6E4CC',setMidiOffset,0)}{!readOnly&&<details className="practice-details"><summary>MIDI alignment</summary><div className="practice-track-controls">{field('Move MIDI (s)',midiOffset,setMidiOffset,-3600,3600)}{field('Source BPM',sourceBpm,setSourceBpm,20,400,1)}<small>Drag a colored track or enter an offset. Positive = later; trim and offset use original-tempo seconds.</small></div></details>}{controls(2,midiMute,()=>setMidiMute(v=>!v),midiVolume,setMidiVolume,'MIDI')}</div>
+   <div className="practice-track"><div className="practice-track-head"><strong>MIDI <small>· Drum notation</small></strong>{!readOnly&&onPatternChange&&<div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:6}}><input ref={midiFileRef} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" style={{display:'none'}} disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';void importProjectMidi(f);}}/><button type="button" className="secondary" disabled={busy} onClick={()=>midiFileRef.current?.click()}><Upload size={16}/>{pattern.notes.length?'Replace MIDI':'Import MIDI'}</button><button type="button" className="secondary" disabled={busy} aria-pressed={midiEditing} onClick={()=>{setMidiEditing(v=>!v);setEditing(false);setSelected([]);}}>{midiEditing?'Close MIDI editor':'Edit MIDI'}</button>{pattern.notes.length>0?<button type="button" className="secondary" aria-label="Remove MIDI" title="Remove MIDI notes only" disabled={busy} onClick={removeMidi}><Trash2 size={16}/></button>:removedNotes&&<button type="button" className="secondary" disabled={busy} onClick={undoRemoveMidi}>Undo remove</button>}</div>}</div>{pattern.notes.length?lane(midiOffset,midiLength,'#B6E4CC',setMidiOffset,0):<p className="hint">No MIDI notes · import a file or use Edit MIDI to create notes.</p>}{!readOnly&&<details className="practice-details"><summary>MIDI alignment</summary><div className="practice-track-controls">{field('Move MIDI (s)',midiOffset,setMidiOffset,-3600,3600)}{field('Source BPM',sourceBpm,setSourceBpm,20,400,1)}<small>Drag a colored track or enter an offset. Positive = later; trim and offset use original-tempo seconds.</small></div></details>}{controls(2,midiMute,()=>setMidiMute(v=>!v),midiVolume,setMidiVolume,'MIDI')}</div>
    <div className="practice-track"><div className="practice-track-head"><strong>Metronome <small>· Click</small></strong></div>{controls(3,!click,()=>setClick(v=>!v),clickVolume,setClickVolume,'Metronome')}</div>
 
 
