@@ -10,6 +10,15 @@ import './drumStudio.css';
 type Track={video?:boolean;name:string;url:string;duration:number;trimIn:number;trimOut:number;offset:number;volume:number;mute:boolean};
 const empty=():Track=>({name:'',url:'',duration:0,trimIn:0,trimOut:0,offset:0,volume:0.8,mute:false});
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+// iPadOS can identify itself as desktop Safari. Keep local blob media on
+// the native audio path instead of attaching it to a Web Audio graph.
+const useNativeMedia=()=>typeof navigator!=='undefined'&&(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+function applyMediaLevel(p:SamplePlayer,el:HTMLMediaElement,value:number,native:boolean){
+ if(!native){p.setMediaLevel(el,value);return;}
+ el.muted=value<=0;
+ // Some iOS versions leave media volume under hardware/system control.
+ try{el.volume=clamp(value,0,1);}catch{}
+}
 type SnapMode='off'|'beat'|'bar';
 const subdivisionChoices=[1,2,3,4,6,8,12] as const;
 type Subdivision=typeof subdivisionChoices[number];
@@ -70,8 +79,9 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
  useEffect(()=>{if(!saveRef)return;saveRef.current=savePractice;return()=>{saveRef.current=null;};});
  function mark(v:NonNullable<DrumNote['sticking']>|'accent'|'marcato'|'clear'){if(!onPatternChange||!selected.length||playing||loading||saving)return;const all=selected.every(i=>v==='accent'||v==='marcato'?pattern.notes[i]?.articulation?.includes(v):pattern.notes[i]?.sticking===v);onPatternChange({...pattern,notes:pattern.notes.map((n,i)=>{if(!selected.includes(i))return n;if(v==='clear')return {...n,sticking:undefined,articulation:n.articulation?.filter(a=>a!=='accent'&&a!=='marcato')};if(v==='accent'||v==='marcato'){const other=(n.articulation??[]).filter(a=>a!=='accent'&&a!=='marcato');return {...n,articulation:all?other:[...other,v]};}return {...n,sticking:all?undefined:v};})});}
  const levels=[...tracks.map(t=>t.mute?0:t.volume),midiMute?0:midiVolume,click?clickVolume:0].map((v,i)=>solos.some(Boolean)&&!solos[i]?0:v);
+ const nativeMedia=useNativeMedia();
  const mixRef=useRef(levels),priming=useRef(false),drag=useRef<{pointer:number;x:number;start:number;scale:number}|null>(null);
- useEffect(()=>{mixRef.current=levels;const p=player.current;if(!p)return;try{p.setMidiLevel(levels[2]);p.setClickLevel(levels[3]);tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)p.setMediaLevel(el,priming.current?0:levels[i]);});}catch(e){setError(String(e));}},[tracks,midiMute,midiVolume,click,clickVolume,solos]);
+ useEffect(()=>{mixRef.current=levels;const p=player.current;if(!p)return;try{p.setMidiLevel(levels[2]);p.setClickLevel(levels[3]);tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)applyMediaLevel(p,el,priming.current&&!nativeMedia?0:levels[i],nativeMedia);});}catch(e){setError(String(e));}},[tracks,midiMute,midiVolume,click,clickVolume,solos,nativeMedia]);
  function toggleSolo(i:number){if(i===3&&!solos[3])setClick(true);setSolos(old=>old.map((v,j)=>j===i?!v:v));}
  const rate=clamp(bpm,20,400)/clamp(sourceBpm,20,400);
  const unit=60/clamp(sourceBpm,20,400)/pattern.ppq;
@@ -124,39 +134,52 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
    // then use the shared transport clock. This reduces iOS autoplay permission failures.
    priming.current=true;
    const resume=p.resume();
-   const primed=tracks.map(async(t,i)=>{const el=audio.current[i];if(!t.url||!el)return;p.setMediaLevel(el,0);el.playbackRate=rate;el.preservesPitch=true;await el.play();if(token===generation.current)el.pause();});
+   const initialStart=loopRef.current?loopStart:0,initialEnd=loopRef.current?loopEnd:total;
+   const startAt=seek.current<initialStart||seek.current>=initialEnd-.02?initialStart:seek.current;
+   const primed=tracks.map(async(t,i)=>{
+    const el=audio.current[i];if(!t.url||!el)return;
+    applyMediaLevel(p,el,nativeMedia?level[i]:0,nativeMedia);
+    el.playbackRate=rate;el.preservesPitch=true;
+    const position=clamp(startAt-t.offset+t.trimIn,t.trimIn,Math.max(t.trimIn,t.duration-t.trimOut));
+    if(Math.abs(el.currentTime-position)>.06)el.currentTime=position;
+    await el.play();if(token===generation.current)el.pause();
+   });
    const pitches=[...new Set(pattern.notes.map(n=>n.pitch).filter(n=>SAMPLE_MAP[n]))];
    const prepared=p.prepare(pitches,false);
    await Promise.all([resume,...primed,prepared]);
    if(token!==generation.current)return;
-   priming.current=false;tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)p.setMediaLevel(el,mixRef.current[i]);});
+   priming.current=false;tracks.forEach((t,i)=>{const el=audio.current[i];if(t.url&&el)applyMediaLevel(p,el,mixRef.current[i],nativeMedia);});
    const events=pattern.notes.filter(n=>SAMPLE_MAP[n.pitch]).map(n=>({n,t:n.tick*unit+midiOffset})).sort((a,b)=>a.t-b.t);
    const beatStep=unit*pattern.ppq*4/pattern.denominator*(pattern.denominator===8&&pattern.numerator>3&&pattern.numerator%3===0?3:1);
    const clickStep=beatStep/subdivision;
    const clicksPerBar=Math.max(1,Math.round(bar*unit/clickStep));
-   const initialStart=loopRef.current?loopStart:0,initialEnd=loopRef.current?loopEnd:total;
-   let origin=seek.current<initialStart||seek.current>=initialEnd-.02?initialStart:seek.current,base=p.currentTime+.10,index=0,clickIndex=0;
+   let origin=startAt,base=p.currentTime+.10,index=0,clickIndex=0,lastUi=-Infinity;
    const resetIndices=()=>{index=events.findIndex(e=>e.t>=origin);if(index<0)index=events.length;clickIndex=Math.max(0,Math.ceil((origin-midiOffset)/clickStep));lastRow.current=-1;};
    resetIndices();
    // Native media rate adjustment preserves pitch on supported browsers; all lanes use one transport clock.
-   const pending=[false,false];
-   function sync(t:number,force=false){tracks.forEach((track,i)=>{
+   const pending=[false,false],active=[false,false],lastCorrection=[-Infinity,-Infinity];
+   function sync(t:number,now:number){tracks.forEach((track,i)=>{
     const el=audio.current[i];if(!el||!track.url||!track.duration)return;
     const target=t-track.offset+track.trimIn,limit=track.duration-track.trimOut;
-    el.playbackRate=rate;el.preservesPitch=true;
-    if(target<track.trimIn||target>=limit){if(!el.paused)el.pause();return;}
-    if(force||Math.abs(el.currentTime-target)>.16)el.currentTime=clamp(target,0,limit);
-    if(el.paused&&!pending[i]){pending[i]=true;void el.play().catch(()=>{if(token===generation.current){stop();setError('Audio could not start. Tap Play again and check Safari audio permission.');}}).finally(()=>{pending[i]=false;});}
+    if(target<track.trimIn||target>=limit){if(!el.paused)el.pause();active[i]=false;return;}
+    // Do not restart a seek while the decoder is still seeking.
+    if(el.seeking)return;
+    const entering=!active[i];
+    if(entering||(now-lastCorrection[i]>=.8&&el.readyState>=2&&Math.abs(el.currentTime-target)>.40)){
+     if(Math.abs(el.currentTime-target)>(entering ? .08 : .40))el.currentTime=clamp(target,0,limit);
+     lastCorrection[i]=now;active[i]=true;
+    }
+    if(el.paused&&!pending[i]){pending[i]=true;void el.play().catch(()=>{if(token===generation.current){stop();setError('Media could not start. Tap Play again and check Safari audio permission.');}}).finally(()=>{pending[i]=false;});}
    });}
    const schedule=()=>{
     if(token!==generation.current)return;
     if(p.audioState!=='running'){stop();setError('Audio interrupted. Tap Play again.');return;}
     const now=p.currentTime,t=origin+(now-base)*rate,cycling=loopRef.current,end=cycling?loopEnd:total,horizon=Math.min(t+.08*rate,end-0.000001);
-    if(now>=base&&(t>=end||(cycling&&t<loopStart))){if(!cycling){stop(true);return;}p.stop();audio.current.forEach(a=>a?.pause());origin=loopStart;base=now+.03;resetIndices();seek.current=origin;setTime(origin);draw(origin,true);return;}
+    if(now>=base&&(t>=end||(cycling&&t<loopStart))){if(!cycling){stop(true);return;}p.stop();audio.current.forEach(a=>a?.pause());origin=loopStart;base=now+.03;active.fill(false);lastCorrection.fill(-Infinity);resetIndices();seek.current=origin;setTime(origin);draw(origin,true);lastUi=now;return;}
     while(index<events.length&&events[index].t<=horizon){const e=events[index++];if(e.t>=t-.04*rate&&e.t<end)p.hit(e.n.pitch,e.n.velocity,base+(e.t-origin)/rate);}
     while(midiOffset+clickIndex*clickStep<=horizon&&midiOffset+clickIndex*clickStep<end){const at=midiOffset+clickIndex*clickStep;if(at>=t-.04*rate)p.click(base+(at-origin)/rate,clickIndex%clicksPerBar===0);clickIndex++;}
     
-    if(t>=origin){seek.current=t;setTime(t);draw(t,true);sync(t);}
+    if(t>=origin){seek.current=t;sync(t,now);if(now-lastUi>=.067){lastUi=now;setTime(t);draw(t,true);}}
    };
    setPlaying(true);setLoading(false);timer.current=window.setInterval(schedule,25);schedule();
   }catch(e){if(token===generation.current){stop();setError(e instanceof Error?e.message:String(e));}}
@@ -247,7 +270,8 @@ export default function PracticePlayback({pattern,onPatternChange,saveRef,initia
 
 
 
-   {!readOnly&&notice&&<small role="status" className="hint">{notice}</small>}
+   {nativeMedia&&tracks.some(t=>t.url)&&<small className="hint">iPad / iPhone: native media audio · use device volume if the track volume slider is limited.</small>}
+    {!readOnly&&notice&&<small role="status" className="hint">{notice}</small>}
    {error&&<p role="alert">{error}</p>}
   </div>
   {midiEditing&&!busy&&onPatternChange&&<PracticeMidiEditor pattern={pattern} change={next=>{setSelected([]);onPatternChange(next);}} bar={bar} barCount={barCount}/>}
