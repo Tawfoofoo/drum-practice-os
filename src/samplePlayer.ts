@@ -9,6 +9,15 @@ export class SamplePlayer {
   constructor(private library?:LocalSoundLibrary,private kit?:SoundKit){}
   private counters=new Map<string,number>();
   private ctx: AudioContext | null = null;
+  private midiBus:GainNode|null=null;
+  private clickBus:GainNode|null=null;
+  private mediaBuses=new Map<HTMLMediaElement,{source:MediaElementAudioSourceNode;gain:GainNode}>();
+  private getContext(){return this.ctx??(this.ctx=new AudioContext());}
+  private bus(kind:'midi'|'click'){const ctx=this.getContext();let node=kind==='midi'?this.midiBus:this.clickBus;if(!node){node=ctx.createGain();node.connect(ctx.destination);if(kind==='midi')this.midiBus=node;else this.clickBus=node;}return node;}
+  private level(node:GainNode,value:number){const ctx=this.getContext();const now=ctx.currentTime;node.gain.cancelScheduledValues(now);node.gain.setTargetAtTime(Math.max(0,Math.min(1,value)),now,.008);}
+  setMidiLevel(value:number){this.level(this.bus('midi'),value);}
+  setClickLevel(value:number){this.level(this.bus('click'),value);}
+  setMediaLevel(el:HTMLMediaElement,value:number){let entry=this.mediaBuses.get(el);if(!entry){const ctx=this.getContext(),source=ctx.createMediaElementSource(el),gain=ctx.createGain();gain.gain.value=Math.max(0,Math.min(1,value));source.connect(gain);gain.connect(this.bus('midi'));entry={source,gain};this.mediaBuses.set(el,entry);el.volume=1;el.muted=false;}this.level(entry.gain,value);}
   private buffers = new Map<string,AudioBuffer>();
   private active = new Set<AudioBufferSourceNode>();
   private hats = new Set<AudioBufferSourceNode>();
@@ -18,7 +27,7 @@ export class SamplePlayer {
     const at=Math.max(ctx.currentTime,when),osc=ctx.createOscillator(),gain=ctx.createGain();
     osc.frequency.value=accent?1500:1000;
     gain.gain.setValueAtTime(0.0001,at);gain.gain.exponentialRampToValueAtTime(0.18,at+0.003);gain.gain.exponentialRampToValueAtTime(0.0001,at+0.045);
-    osc.connect(gain);gain.connect(ctx.destination);this.clicks.add(osc);
+    osc.connect(gain);gain.connect(this.bus('click'));this.clicks.add(osc);
     osc.onended=()=>{this.clicks.delete(osc);osc.disconnect();gain.disconnect();};osc.start(at);osc.stop(at+0.05);
   }
   stopClicks(){for(const osc of this.clicks){try{osc.stop();}catch{}}this.clicks.clear();}
@@ -76,7 +85,7 @@ export class SamplePlayer {
   }
   async dispose(){
     this.stop();
-    const ctx=this.ctx;this.ctx=null;this.buffers.clear();this.counters.clear();
+    const ctx=this.ctx;this.ctx=null;this.buffers.clear();this.counters.clear();this.midiBus=null;this.clickBus=null;for(const {source,gain} of this.mediaBuses.values()){source.disconnect();gain.disconnect();}this.mediaBuses.clear();
     if(ctx && ctx.state!=='closed')await ctx.close();
   }
 }

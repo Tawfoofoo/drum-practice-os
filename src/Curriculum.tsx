@@ -1,110 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Square, Repeat, Volume2, VolumeX, Upload, Plus, Trash2, Music2, Save } from 'lucide-react';
+import { Upload, Plus, Trash2, Save, Edit3, Play, ArrowLeft } from 'lucide-react';
 import { parseMidi, type MidiPattern } from './midi';
 
-import DrumScore from './DrumScore';
+import PracticePlayback from './PracticePlayback';
 import AudioInputTest from './AudioInputTest';
-import { SamplePlayer, SAMPLE_MAP } from './samplePlayer';
+import {exportLibrary,importLibrary,writeSessions,type Course} from './practiceStorage';
 
-function ExercisePlayer({pattern}:{pattern:MidiPattern}) {
-  const [bpm,setBpm]=useState('100');
-  const validBpm=()=>Math.max(40,Math.min(300,Math.round(Number(bpm)||100)));
-  const commitBpm=()=>setBpm(String(validBpm()));
-  const [loop,setLoop]=useState(true);
-  const [metronome,setMetronome]=useState(false);
-  const metro=useRef(false);
-  const [playing,setPlaying]=useState(false);
-  const [loading,setLoading]=useState(false);
-  const preload=useRef<Promise<void>|null>(null);
-  const [error,setError]=useState('');
-  const player=useRef<SamplePlayer|null>(null);
-  const timer=useRef<number|undefined>(undefined);
-  const generation=useRef(0);
-  function stop(){
-    generation.current++;
-    window.clearInterval(timer.current);
-    player.current?.stop();
-    setPlaying(false);
-  }
-  useEffect(()=>()=>{generation.current++;window.clearInterval(timer.current);void player.current?.dispose();player.current=null;},[]);
-  useEffect(()=>{
-    const p=player.current ?? (player.current=new SamplePlayer());
-    setLoading(true);
-    const task=p.prepare(pattern.notes.map(n=>n.pitch),false);
-    preload.current=task;
-    void task.then(()=>{if(preload.current===task)setLoading(false);},()=>{if(preload.current===task){preload.current=null;setLoading(false);}});
-    return ()=>{preload.current=null;};
-  },[pattern]);
-  async function play(){
-    stop();setError('');
-    const token=generation.current;
-    const p=player.current ?? (player.current=new SamplePlayer());
-    try{
-      const missing=[...new Set(pattern.notes.map(n=>n.pitch).filter(n=>!SAMPLE_MAP[n]))];
-      if(missing.length)throw new Error('Unsupported MIDI notes: '+missing.join(', '));
-      setPlaying(true);
-      await p.resume();
-      if(preload.current)await preload.current;
-      else await p.prepare(pattern.notes.map(n=>n.pitch));
-      if(token!==generation.current)return;
-      const notes=[...pattern.notes].sort((a,b)=>a.tick-b.tick);
-      const barTicks=Math.max(1,pattern.ppq*pattern.numerator*4/pattern.denominator);
-      const last=notes.reduce((m,n)=>Math.max(m,n.tick+1),0);
-      const tempo=validBpm();setBpm(String(tempo));
-      const unit=60/tempo/pattern.ppq;
-      const length=Math.max(1,Math.ceil(last/barTicks))*barTicks*unit;
-      const compound=pattern.denominator===8&&pattern.numerator>3&&pattern.numerator%3===0;
-      const beats=pattern.numerator/(compound?3:1);
-      const clickInterval=barTicks*unit/beats;
-      const clickCount=Math.round(length/clickInterval);
-      let start=p.currentTime+0.05,index=0,clickIndex=0;
-      const schedule=()=>{
-        const horizon=p.currentTime+0.12;
-        while(start<=horizon){
-          while(clickIndex<clickCount && start+clickIndex*clickInterval<=horizon){
-            const at=start+clickIndex*clickInterval;
-            if(metro.current && at>=p.currentTime-0.02)p.click(at,clickIndex%beats===0);
-            clickIndex++;
-          }
-          while(index<notes.length && start+notes[index].tick*unit<=horizon){
-            const n=notes[index++];p.hit(n.pitch,n.velocity,start+n.tick*unit);
-          }
-          if(index<notes.length||clickIndex<clickCount)break;
-          if(!loop){if(p.currentTime>=start+length){window.clearInterval(timer.current);setPlaying(false);}break;}
-          if(start+length>horizon)break;
-          start+=length;index=0;clickIndex=0;
-        }
-      };
-      timer.current=window.setInterval(schedule,25);schedule();
-    }catch(e){if(token===generation.current){stop();setError(e instanceof Error?e.message:String(e));}}
-  }
-  return <div className="panel practice-player">
-    <h3><Music2 size={18}/> Playback</h3>
-    <label className="practice-tempo">Tempo · BPM <div className="practice-transport">
-      <button type="button" className="secondary" disabled={playing} onClick={()=>setBpm(String(Math.max(40,validBpm()-5)))}>−5</button>
-      <input aria-label="Tempo BPM" type="text" inputMode="numeric" value={bpm} disabled={playing} onFocus={e=>e.currentTarget.select()} onChange={e=>{if(/^\d{0,3}$/.test(e.target.value))setBpm(e.target.value);}} onBlur={commitBpm} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}} style={{width:90,textAlign:'center'}} />
-      <button type="button" className="secondary" disabled={playing} onClick={()=>setBpm(String(Math.min(300,validBpm()+5)))}>+5</button>
-    </div></label>
-    <div className="practice-transport"><button type="button" className={loop?"primary":"secondary"} aria-label="Loop" title="Loop" aria-pressed={loop} disabled={playing} onClick={()=>setLoop(v=>!v)}><Repeat size={20}/></button>
-    <button type="button" className={metronome?'primary':'secondary'} aria-pressed={metronome} onClick={()=>{const next=!metro.current;metro.current=next;setMetronome(next);if(!next)player.current?.stopClicks();}} title="Metronome" aria-label="Metronome">{metronome?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
-    <button className="primary" disabled={playing||loading} onClick={()=>void play()} aria-label="Play"><Play size={20}/>{loading?"Loading…":"Play"}</button>
-    <button className="secondary" aria-label="Stop" title="Stop" onClick={stop}><Square size={20}/></button></div>
-    {error && <p role="alert">{error}</p>}
-  </div>;
-}
 
-type Lesson = { id: string; title: string; description: string; patternIds: string[] };
-type Course = { id: string; title: string; lessons: Lesson[] };
+
 const COURSE_KEY = 'drum.curriculum.v2';
 const MIDI_KEY = 'drum.midi.v2';
-function normalizePattern(pattern:MidiPattern):MidiPattern {
-  const barTicks=pattern.ppq*pattern.numerator*4/pattern.denominator;
-  if(!pattern.notes.length||!Number.isFinite(barTicks)||barTicks<=0)return pattern;
-  const first=pattern.notes.reduce((min,n)=>Math.min(min,n.tick),Infinity);
-  const offset=Math.floor(first/barTicks)*barTicks;
-  if(offset<=0||!Number.isFinite(offset))return pattern;
-  return {...pattern,notes:pattern.notes.map(n=>({...n,tick:n.tick-offset}))};
-}
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
 function stored<T>(key: string, fallback: T): T {
@@ -113,24 +18,51 @@ function stored<T>(key: string, fallback: T): T {
 }
 
 export default function Curriculum() {
-  const [patterns, setPatterns] = useState<MidiPattern[]>(() => stored<MidiPattern[]>(MIDI_KEY, []).map(normalizePattern));
+  const [patterns, setPatterns] = useState<MidiPattern[]>(() => stored<MidiPattern[]>(MIDI_KEY, []));
   const [courses, setCourses] = useState<Course[]>(() => stored(COURSE_KEY, []));
   const [selectedId, setSelectedId] = useState<string>('');
+  const [screen,setScreen]=useState<'courses'|'library'>('courses'),[editing,setEditing]=useState(false),[opening,setOpening]=useState(false);
   const [lessonTarget,setLessonTarget]=useState('');
   const [message, setMessage] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const backupRef=useRef<HTMLInputElement>(null),saveRef=useRef<(()=>Promise<boolean>)|null>(null);
+  const [backupBusy,setBackupBusy]=useState(false),[restoreEpoch,setRestoreEpoch]=useState(0);
+  async function backup(){setBackupBusy(true);try{if(!await persistCurrent())return;await exportLibrary(patterns,courses);setMessage('Backup exported with the latest saved project and practice settings.');}catch(e){setMessage('Backup failed: '+String(e));}finally{setBackupBusy(false);}}
+  async function restore(file?:File){if(!file)return;setBackupBusy(true);try{const data=await importLibrary(file);if(!confirm('Merge backup? Matching IDs will be replaced. Export current library first if needed.'))return;const merge=<T extends {id:string}>(a:T[],b:T[])=>Array.from(new Map([...a,...b].map(x=>[x.id,x])).values());const nextP=merge(patterns,data.patterns),nextC=merge(courses,data.courses);const beforeP=localStorage.getItem(MIDI_KEY),beforeC=localStorage.getItem(COURSE_KEY);try{localStorage.setItem(MIDI_KEY,JSON.stringify(nextP));localStorage.setItem(COURSE_KEY,JSON.stringify(nextC));await writeSessions(data.sessions);}catch(e){if(beforeP===null)localStorage.removeItem(MIDI_KEY);else localStorage.setItem(MIDI_KEY,beforeP);if(beforeC===null)localStorage.removeItem(COURSE_KEY);else localStorage.setItem(COURSE_KEY,beforeC);throw e;}setPatterns(nextP);setCourses(nextC);setRestoreEpoch(v=>v+1);setMessage('Library restored');}catch(e){setMessage('Restore failed: '+String(e));}finally{setBackupBusy(false);if(backupRef.current)backupRef.current.value='';}}
 
-  useEffect(() => { localStorage.setItem(MIDI_KEY, JSON.stringify(patterns)); }, [patterns]);
-  useEffect(() => { localStorage.setItem(COURSE_KEY, JSON.stringify(courses)); }, [courses]);
+
+  useEffect(() => {try{localStorage.setItem(MIDI_KEY,JSON.stringify(patterns));}catch(e){setMessage('MIDI save failed: '+String(e));}},[patterns]);
+  useEffect(() => {try{localStorage.setItem(COURSE_KEY,JSON.stringify(courses));}catch(e){setMessage('Course save failed: '+String(e));}},[courses]);
   const selected = patterns.find(p => p.id === selectedId) ?? patterns[0];
+  const activeLesson=courses.flatMap(c=>c.lessons.map(l=>({c,l}))).find(({c,l})=>c.id+'|'+l.id===lessonTarget);
+  async function persistCurrent(){try{if(screen==='library'&&selected){if(!saveRef.current||!await saveRef.current()){setMessage('Stop playback and wait for the project to finish saving.');return false;}}localStorage.setItem(MIDI_KEY,JSON.stringify(patterns));localStorage.setItem(COURSE_KEY,JSON.stringify(courses));return true;}catch(e){setMessage('Project save failed: '+String(e));return false;}}
+  async function navigate(next:'courses'|'library',patternId?:string,edit=false,target?:string){if(opening)return;setOpening(true);try{if(!await persistCurrent())return;if(patternId)setSelectedId(patternId);if(target!==undefined)setLessonTarget(target);setEditing(edit);setScreen(next);window.scrollTo({top:0,behavior:'auto'});}finally{setOpening(false);}}
+  async function saveProject(back=false){if(opening)return;setOpening(true);try{if(!await persistCurrent())return;setMessage('Project saved: '+(selected?.name??''));if(back){setScreen('courses');setEditing(false);window.scrollTo({top:0,behavior:'auto'});}}finally{setOpening(false);}}
+
+  async function newProject() {
+    if(opening||backupBusy)return;
+    const name=prompt('New project name','Untitled');
+    if(name===null)return;
+    setOpening(true);
+    try{
+      if(!await persistCurrent())return;
+      const project:MidiPattern&{studioBarCount:number}={id:uid(),name:name.trim()||'Untitled',ppq:480,bpm:100,numerator:4,denominator:4,notes:[],source:'new',studioBarCount:4};
+      const next=[...patterns,project];
+      localStorage.setItem(MIDI_KEY,JSON.stringify(next));
+      setPatterns(next);setSelectedId(project.id);setEditing(false);setScreen('library');
+      if(screen==='courses')setLessonTarget('');
+      setMessage('Created project: '+project.name);window.scrollTo({top:0,behavior:'auto'});
+    }catch(e){setMessage('New project failed: '+String(e));}finally{setOpening(false);}
+  }
 
   async function importMidi(file?: File) {
     if (!file) return;
     try {
+      if(!await persistCurrent())return;
       if (file.size > 5_000_000) throw new Error('MIDI file must not exceed 5 MB.');
-      const pattern = normalizePattern(parseMidi(await file.arrayBuffer(), file.name));
+      const pattern = parseMidi(await file.arrayBuffer(), file.name);
       setPatterns(old => [...old, pattern]);
-      setSelectedId(pattern.id);
+      setSelectedId(pattern.id);setEditing(true);
       setMessage(`Imported ${pattern.name} (${pattern.notes.length} notes)`);
     } catch (e) { setMessage(e instanceof Error ? e.message : 'MIDI import failed.'); }
     finally { if (fileRef.current) fileRef.current.value = ''; }
@@ -159,23 +91,23 @@ export default function Curriculum() {
   }
 
   return <div className="stack">
-    <section className="panel">
+    <section className="panel"><div className="section-head"><h2>Courses & Projects</h2><span>{courses.length} courses · {patterns.length} projects</span></div><div className="practice-transport"><button className="secondary" aria-pressed={screen==='courses'} disabled={opening||backupBusy} onClick={()=>void navigate('courses')} >Courses</button><button className="secondary" aria-pressed={screen==='library'} disabled={opening||backupBusy} onClick={()=>void navigate('library')}>Project Library</button><button className="primary" disabled={opening||backupBusy} onClick={()=>void newProject()}><Plus size={18}/> New Project</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>void backup()}>Export Library Backup</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>backupRef.current?.click()}>Restore Library Backup</button><input ref={backupRef} type="file" accept=".json,application/json" className="hidden-input" onChange={e=>void restore(e.target.files?.[0])}/></div>{message&&<p role="status">{message}</p>}</section>
+    {screen==='library'&&<section className="panel">
       <div className="section-head"><h2>MIDI Exercise Library</h2><span>{patterns.length} patterns</span></div>
-      <p className="hint">Import MIDI from Logic Pro to create exercises and display drum notation.</p>
+      <p className="hint">Create a new project or import MIDI from Logic Pro to create exercises and display drum notation.</p>
       <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi" className="hidden-input"
         onChange={e => void importMidi(e.target.files?.[0])} />
-      <button className="primary" onClick={() => fileRef.current?.click()}><Upload size={18}/> Import MIDI</button>
-      {message && <p role="status">{message}</p>}
+      <button className="primary" disabled={opening||backupBusy} onClick={() => fileRef.current?.click()}><Upload size={18}/> Import MIDI</button>
+      <div className="practice-transport"><button className="secondary" disabled={opening||backupBusy} onClick={()=>void navigate("courses")}><ArrowLeft size={16}/> Courses</button>{selected&&<><button className="primary" disabled={opening||backupBusy} onClick={()=>void saveProject()}><Save size={16}/> Save Project</button><button className="secondary" disabled={opening||backupBusy} onClick={()=>void saveProject(true)}>Save & Back</button></>}</div>{activeLesson&&<p className="hint">{activeLesson.c.title} / {activeLesson.l.title} · Changes update the linked project.</p>}
       {patterns.length > 0 && <label>Select MIDI exercise
-        <select value={selected?.id ?? ''} onChange={e => setSelectedId(e.target.value)}>
+        <select value={selected?.id ?? ''} disabled={opening||backupBusy} onChange={e => void navigate("library",e.target.value,false,"")}>
           {patterns.map(p => <option key={p.id} value={p.id}>{p.name} · {p.bpm} BPM</option>)}
         </select>
       </label>}
       {selected && <>
         <p><strong>{selected.name}</strong> · {selected.bpm} BPM · {selected.numerator}/{selected.denominator} · {selected.notes.length} notes</p>
-        <ExercisePlayer key={`player-${selected.id}`} pattern={selected} />
-        <div style={{width:'100%',minWidth:0,overflow:'hidden'}}><DrumScore pattern={selected} /></div>
-        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,margin:'12px 0'}}><select aria-label="Course and lesson" value={lessonTarget} onChange={e=>setLessonTarget(e.target.value)}><option value="">Choose course / lesson</option>{courses.flatMap(c=>c.lessons.map(l=><option key={c.id+'|'+l.id} value={c.id+'|'+l.id}>{c.title} / {l.title}</option>))}</select><button className="primary" disabled={!lessonTarget} onClick={()=>{const [courseId,lessonId]=lessonTarget.split('|');if(!courses.some(c=>c.id===courseId&&c.lessons.some(l=>l.id===lessonId)))return;setCourses(old=>old.map(c=>c.id!==courseId?c:{...c,lessons:c.lessons.map(l=>l.id!==lessonId?l:{...l,patternIds:[...new Set([...l.patternIds,selected.id])]})}));setMessage('Saved to course lesson: '+selected.name);}}><Save size={18}/> Save to Course</button>{!courses.some(c=>c.lessons.length)&&<small>Create a course and lesson below first.</small>}</div>
+        <PracticePlayback key={`player-${selected.id}-${restoreEpoch}-${editing?"edit":"open"}`} initialEditing={editing} pattern={selected} onPatternChange={next=>setPatterns(old=>old.map(p=>p.id===next.id?next:p))} saveRef={saveRef} />
+        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,margin:'12px 0'}}><select aria-label="Course and lesson" value={lessonTarget} onChange={e=>setLessonTarget(e.target.value)}><option value="">Choose course / lesson</option>{courses.flatMap(c=>c.lessons.map(l=><option key={c.id+'|'+l.id} value={c.id+'|'+l.id}>{c.title} / {l.title}</option>))}</select><button className="primary" disabled={!lessonTarget||backupBusy} onClick={async()=>{const [courseId,lessonId]=lessonTarget.split('|');if(!courses.some(c=>c.id===courseId&&c.lessons.some(l=>l.id===lessonId)))return;if(!saveRef.current||!await saveRef.current()){setMessage('Stop playback before adding this project to a course.');return;}setCourses(old=>old.map(c=>c.id!==courseId?c:{...c,lessons:c.lessons.map(l=>l.id!==lessonId?l:{...l,patternIds:[...new Set([...l.patternIds,selected.id])]})}));setMessage('Saved to course lesson: '+selected.name);}}><Save size={18}/> Save to Course</button>{!courses.some(c=>c.lessons.length)&&<small>Create a course and lesson below first.</small>}</div>
         <details className="practice-details"><summary>Acoustic practice & audio input</summary><AudioInputTest key={`input-${selected.id}`} pattern={selected} /></details>
         <p className="hint">Score Preview · Fit to screen</p>
         <button className="secondary" onClick={() => {
@@ -185,8 +117,8 @@ export default function Curriculum() {
           setSelectedId('');
         }}><Trash2 size={18}/> Delete MIDI</button>
       </>}
-    </section>
-    <section className="panel">
+    </section>}
+    {screen==="courses"&&<section className="panel">
       <div className="section-head"><h2>Courses & Lessons</h2><button className="primary" onClick={addCourse}><Plus size={18}/> Course</button></div>
       {courses.length === 0 && <p className="hint">No courses yet. Select + Course to get started.</p>}
       {courses.map(course => <article key={course.id} className="panel">
@@ -198,17 +130,19 @@ export default function Curriculum() {
               ...c, lessons: c.lessons.map(l => l.id === lesson.id ? { ...l, description: e.target.value } : l)
             }))} placeholder="Practice goals and details" />
           </label>
-          <p className="hint">Link MIDI exercises to this lesson (multiple selections allowed).</p>
-          {patterns.length === 0 ? <p className="hint">Import MIDI first.</p> : patterns.map(pattern =>
+          <div className="stack" style={{gap:6,margin:'10px 0'}}>{lesson.patternIds.map(id=>{const project=patterns.find(p=>p.id===id);return project?<div key={id} style={{display:'flex',alignItems:'center',gap:6,border:'1px solid #454d58',borderRadius:8,padding:8,flexWrap:'wrap'}}><div style={{flex:'1 1 130px'}}><strong>{project.name}</strong><div className="hint">{project.bpm} BPM · {project.numerator}/{project.denominator}</div></div><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('library',id,false,course.id+'|'+lesson.id)}><Play size={14}/> Open</button><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('library',id,true,course.id+'|'+lesson.id)}><Edit3 size={14}/> Edit</button></div>:<small key={id}>Missing linked project · restore a library backup</small>;})}{!lesson.patternIds.length&&<p className="hint">No projects in this lesson.</p>}</div>
+          <button className="secondary" disabled={opening||backupBusy} onClick={()=>void navigate('library',undefined,false,course.id+'|'+lesson.id)}><Plus size={16}/> Add Project</button>
+          <details><summary>Manage linked projects</summary><p className="hint">Link existing projects to this lesson.</p>
+          {patterns.length === 0 ? <p className="hint">Create a new project or import MIDI first.</p> : patterns.map(pattern =>
             <label key={pattern.id} className="checkline" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
               <input type="checkbox" checked={lesson.patternIds.includes(pattern.id)}
                 onChange={() => togglePattern(course.id, lesson.id, pattern.id)} />
               {pattern.name} · {pattern.bpm} BPM
             </label>
           )}
-          <small>Linked: {lesson.patternIds.filter(id => patterns.some(p => p.id === id)).length} MIDI Exercise</small>
+          </details><small>Linked: {lesson.patternIds.filter(id => patterns.some(p => p.id === id)).length} projects</small>
         </div>)}
       </article>)}
-    </section>
+    </section>}
   </div>;
 }

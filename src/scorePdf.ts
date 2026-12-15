@@ -14,10 +14,12 @@ export async function scorePdf(pages:string[],widthMm:number,heightMm:number):Pr
   const canvas=document.createElement('canvas');
   try{
    const image=new Image();image.src=url;await image.decode();
-   canvas.width=Math.round(widthMm*300/25.4);canvas.height=Math.round(heightMm*300/25.4);
+   // High-resolution PDF raster fallback; SVG and browser Print retain vector artwork.
+   const dpi=Math.min(400,6000*25.4/Math.max(widthMm,heightMm));
+   canvas.width=Math.round(widthMm*dpi/25.4);canvas.height=Math.round(heightMm*dpi/25.4);
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');
    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-   const jpeg=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PDF page encoding failed')),'image/jpeg',.96));
+   const jpeg=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PDF page encoding failed')),'image/jpeg',1));
    const id=3+i*3;
    object(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>');
    stream(id+1,'/Type /XObject /Subtype /Image /Width '+canvas.width+' /Height '+canvas.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',await jpeg.arrayBuffer());
