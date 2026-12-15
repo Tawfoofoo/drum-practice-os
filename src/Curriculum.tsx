@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Upload, Plus, Trash2, Save, Play, ArrowLeft } from 'lucide-react';
+import { Upload, Plus, Trash2, Save, Play, ArrowLeft, Share2 } from 'lucide-react';
 import { parseMidi, type MidiPattern } from './midi';
 
 import PracticePlayback from './PracticePlayback';
 import AudioInputTest from './AudioInputTest';
+import StudentSharePanel from './StudentSharePanel';
+import type { ShareScope } from './studentShare';
 import {exportLibrary,importLibrary,writeSessions,type Course} from './practiceStorage';
 
 
@@ -24,6 +26,7 @@ export default function Curriculum() {
   const [screen,setScreen]=useState<'courses'|'library'|'playback'>('courses'),[editing,setEditing]=useState(false),[opening,setOpening]=useState(false);
   const [lessonTarget,setLessonTarget]=useState('');
   const [message, setMessage] = useState('');
+  const [shareScope,setShareScope]=useState<ShareScope|null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const backupRef=useRef<HTMLInputElement>(null),saveRef=useRef<(()=>Promise<boolean>)|null>(null);
   const [backupBusy,setBackupBusy]=useState(false),[restoreEpoch,setRestoreEpoch]=useState(0);
@@ -97,6 +100,7 @@ export default function Curriculum() {
     }));
   }
 
+  if(shareScope)return <StudentSharePanel scope={shareScope} courses={courses} patterns={patterns} close={()=>setShareScope(null)}/>;
   return <div className="stack">
     <section className="panel">
       <div className="section-head"><h2>Courses & Projects</h2><span>{courses.length} courses · {patterns.length} projects</span></div>
@@ -144,15 +148,15 @@ export default function Curriculum() {
       <div className="section-head"><h2>Courses & Lessons</h2><button className="primary" onClick={addCourse}><Plus size={18}/> Course</button></div>
       {courses.length === 0 && <p className="hint">No courses yet. Select + Course to get started.</p>}
       {courses.map(course => <article key={course.id} className="panel">
-        <div className="section-head"><h3>{course.title}</h3><button className="secondary" onClick={() => addLesson(course.id)}><Plus size={18}/> Lesson</button></div>
+        <div className="section-head"><h3>{course.title}</h3><div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button className="secondary" onClick={()=>setShareScope({kind:"course",courseId:course.id})}><Share2 size={16}/> Share</button><button className="secondary" onClick={() => addLesson(course.id)}><Plus size={18}/> Lesson</button></div></div>
         {course.lessons.map(lesson => <div key={lesson.id} style={{ marginTop: 16 }}>
-          <h4>{lesson.title}</h4>
+          <div className="section-head"><h4>{lesson.title}</h4><button className="secondary" onClick={()=>setShareScope({kind:"lesson",courseId:course.id,lessonId:lesson.id})}><Share2 size={14}/> Share Lesson</button></div>
           <details><summary>Lesson details & management</summary><label>Lesson description
             <textarea value={lesson.description} onChange={e => setCourses(old => old.map(c => c.id !== course.id ? c : {
               ...c, lessons: c.lessons.map(l => l.id === lesson.id ? { ...l, description: e.target.value } : l)
             }))} placeholder="Practice goals and details" />
           </label></details>
-          <div className="stack" style={{gap:6,margin:'10px 0'}}>{lesson.patternIds.map(id=>{const project=patterns.find(p=>p.id===id);return project?<div key={id} style={{display:'flex',alignItems:'center',gap:6,border:'1px solid #454d58',borderRadius:8,padding:8,flexWrap:'wrap'}}><div style={{flex:'1 1 130px'}}><strong>{project.name}</strong><div className="hint">{project.bpm} BPM · {project.numerator}/{project.denominator}</div></div><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('playback',id,false,course.id+'|'+lesson.id)}><Play size={14}/> Practice</button></div>:<small key={id}>Missing linked project · restore a library backup</small>;})}{!lesson.patternIds.length&&<p className="hint">No projects in this lesson.</p>}</div>
+          <div className="stack" style={{gap:6,margin:'10px 0'}}>{lesson.patternIds.map(id=>{const project=patterns.find(p=>p.id===id);return project?<div key={id} style={{display:'flex',alignItems:'center',gap:6,border:'1px solid #454d58',borderRadius:8,padding:8,flexWrap:'wrap'}}><div style={{flex:'1 1 130px'}}><strong>{project.name}</strong><div className="hint">{project.bpm} BPM · {project.numerator}/{project.denominator}</div></div><button className="secondary" disabled={opening||backupBusy} style={{padding:'6px 10px'}} onClick={()=>void navigate('playback',id,false,course.id+'|'+lesson.id)}><Play size={14}/> Practice</button><button className="secondary" aria-label={"Share "+project.name} title="Share exercise" onClick={()=>setShareScope({kind:"exercise",courseId:course.id,lessonId:lesson.id,patternId:id})}><Share2 size={14}/></button></div>:<small key={id}>Missing linked project · restore a library backup</small>;})}{!lesson.patternIds.length&&<p className="hint">No projects in this lesson.</p>}</div>
           <details><summary>Manage linked projects</summary><button className="secondary" disabled={opening||backupBusy} onClick={()=>void navigate('library',undefined,false,course.id+'|'+lesson.id)}><Plus size={16}/> Add Project</button><p className="hint">Link existing projects to this lesson.</p>
           {patterns.length === 0 ? <p className="hint">Create a new project or import MIDI first.</p> : patterns.map(pattern =>
             <label key={pattern.id} className="checkline" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
