@@ -16,6 +16,7 @@ import {
 import './practiceUI.css';
 import { Metronome } from './metronome';
 import Curriculum from './Curriculum';
+import StudentPortal from './StudentPortal';
 import DrumStudio from './DrumStudio';
 import AudioInputTest from './AudioInputTest';
 import {load as loadKits} from './DrumKitSetup';
@@ -112,8 +113,10 @@ const id = () =>
   globalThis.crypto?.randomUUID?.() ??
   `${Date.now()}-${Math.random()}`;
 
-export default function App() {
+export default function App(){return new URLSearchParams(window.location.search).get('student')==='1'?<StudentPortal/>:<TeacherApp/>;}
+function TeacherApp() {
   const [studio,setStudio]=useState(false);
+  function editMidiProject(id:string){try{sessionStorage.setItem('drum.editProject.v1',id);}catch{}setTab('curriculum');}
   const [tab, setTab] = useState<Tab>('home');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
@@ -492,7 +495,7 @@ export default function App() {
               setActive(null);
             }}
           >
-            ← Today
+            ← My Practice
           </button>
 
           <section className="hero">
@@ -615,7 +618,7 @@ export default function App() {
           {tab === 'home' && (
             <>
               <section className="hero">
-                <span className="eyebrow">TODAY'S PRACTICE</span>
+                <span className="eyebrow">MY PRACTICE</span>
                 <h2>ฝึกให้ดีขึ้นทุกวัน</h2>
                 <p>
                   ระบบจัดลำดับแบบฝึกตามความถี่ในการซ้อม
@@ -652,7 +655,7 @@ export default function App() {
               </section>
 
               <TodayKit manage={()=>setTab('settings')} practice={()=>setTab('curriculum')}/>
-              <button className="secondary" onClick={()=>setTab('curriculum')}><Music2 size={18}/> Courses & Projects</button>
+              <button className="secondary" onClick={()=>setTab('library')}><Music2 size={18}/> Exercises & Courses</button>
               <div className="section-head">
                 <h3>
                   <CalendarDays size={19} /> Adaptive Plan วันนี้
@@ -699,6 +702,8 @@ export default function App() {
 
           {tab === 'library' && (
             <>
+              <Curriculum key="courses" mode="courses" onEditProject={editMidiProject}/>
+              <details className="panel practice-details"><summary>Personal practice exercises</summary>
               <div className="section-head">
                 <h2>Exercise Library</h2>
                 <span>
@@ -940,11 +945,12 @@ export default function App() {
                   </article>
                 ))}
               </div>
+              </details>
             </>
           )}
 
-          {/* New V2 MIDI Curriculum screen */}
-          {tab === 'curriculum' && <Curriculum />}
+          {/* MIDI project editor */}
+          {tab === 'curriculum' && <Curriculum key="projects" mode="projects" />}
 
           {tab === 'history' && (
             <>
@@ -1118,6 +1124,7 @@ export default function App() {
                   Import จะแทนที่ข้อมูลทั้งหมด หลังยืนยันเท่านั้น
                 </p>
               </section>
+              <Curriculum key="backup" mode="backup"/>
             </>
           )}
         </main>
@@ -1126,7 +1133,7 @@ export default function App() {
       {!active && (
         <nav className="nav" aria-label="เมนูหลัก">
           {([
-            { key: 'home', label: 'Today', Icon: Home },
+            { key: 'home', label: 'My Practice', Icon: Home },
             { key: 'library', label: 'Exercises', Icon: BookOpen },
             { key: 'curriculum', label: 'MIDI', Icon: Music2 },
             { key: 'history', label: 'History', Icon: ChartNoAxesCombined },
