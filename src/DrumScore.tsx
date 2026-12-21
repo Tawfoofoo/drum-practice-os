@@ -11,6 +11,22 @@ import {scoreMeasures,isStructureMarker,isSectionMarker,isBarNumberMarker,showBa
 export type ScoreSettings={barNumberMode?:BarNumberMode;barNumberColor?:'black'|'red';title:string;author:string;tempoText:string;headerGap:number;barsPerLine:number;autoLayout:boolean;staffScale:number;scoreMode:'full'|'compact';margin:number;paper:string;orientation:string;includeHighlights:boolean;includeText:boolean};
 const DEFAULT_STAFF_SCALE=130;
 const STUDIO_STAFF_SCALE=160;
+const STUDIO_PAGE_WIDTH=1600;
+function studioRepeatWidth(count:number,displayNumber?:number){return Math.max(76,36+String(displayNumber??count).length*25);}
+function studioBarMinimum(e:{groups:ReturnType<typeof quantizeScore>[number];count:number;rest:boolean;displayNumber?:number},clef:boolean,meter:boolean){
+ const events=e.groups.flatMap(g=>g.events);
+ const content=e.rest?65:Math.max(108,44+events.reduce((sum,n)=>sum+19+Math.max(0,n.pitches.length-1)*2+n.dots*5+(n.gracePitches?.length??0)*12,0));
+ return content+(clef?30:0)+(meter?32:0)+(e.count>1&&!e.rest?studioRepeatWidth(e.count,e.displayNumber):0);
+}
+function studioLayoutBars(pattern:MidiPattern & {studioMarkers?:ScoreMarker[]},bars:ReturnType<typeof quantizeScore>,compact:boolean,scale:number){
+ const measures=scoreMeasures(pattern),groups=new Map<number,{count:number;displayNumber:number}>();
+ if(compact)for(const m of pattern.studioMarkers??[]){if(!m.collapse||m.collapse.expanded||m.endTick===undefined)continue;const a=measures.findIndex(b=>b.start===m.tick),b=measures.findIndex(b=>b.start===m.endTick);if(a>=0&&b>a)groups.set(a,{count:b-a+1,displayNumber:m.collapse.number});}
+ const entries:{groups:typeof bars[number];count:number;rest:boolean;displayNumber?:number;first:number}[]=[];
+ for(let i=0;i<bars.length;){const group=groups.get(i),count=group?.count??1;entries.push({groups:bars[i],count,displayNumber:group?.displayNumber,first:i,rest:bars.slice(i,i+count).every(g=>g.every(b=>b.events.every(e=>!e.pitches.length)))});i+=count;}
+ const available=STUDIO_PAGE_WIDTH*100/scale-20;
+ for(let size=4;size>=2;size--){let fits=true;for(let first=0;first<entries.length;first+=size){const need=entries.slice(first,first+size).reduce((sum,e,i)=>{const a=measures[e.first],b=measures[entries[first+i-1]?.first];return sum+studioBarMinimum(e,i===0,!b||a.numerator!==b.numerator||a.denominator!==b.denominator);},0);if(need>available){fits=false;break;}}if(fits)return size;}
+ return 1;
+}
 // Presentation-only engraving pass. Keep colored cues, selection targets and musical geometry intact.
 function strengthenStudioInk(svg:SVGSVGElement|null){
  if(!svg)return;
@@ -20,7 +36,7 @@ function strengthenStudioInk(svg:SVGSVGElement|null){
   if(!neutral(node.getAttribute('stroke')))continue;
   const width=Number(node.getAttribute('stroke-width')??1);
   if(!Number.isFinite(width)||width<=0||width>2)continue;
-  node.setAttribute('stroke','#111111');node.setAttribute('stroke-width',String(Math.min(2.5,Math.max(1.45,width*1.35))));
+  node.setAttribute('stroke','#111111');node.setAttribute('stroke-width',String(Math.min(2.5,Math.max(1.65,width*1.55))));
   if(node.hasAttribute('data-original-stroke'))node.setAttribute('data-original-stroke','#111111');
  }
  // Some VexFlow line and barline renderers use filled thin rectangles instead of strokes.
@@ -28,7 +44,7 @@ function strengthenStudioInk(svg:SVGSVGElement|null){
   if(node.closest('[data-selection-overlay],[data-editor-only],[data-paste-bar],[data-score-highlight],[data-score-text]')||!neutral(node.getAttribute('fill')))continue;
   const w=Number(node.getAttribute('width')),h=Number(node.getAttribute('height'));
   const axis=h>0&&h<=2&&w>=12?'height':w>0&&w<=2&&h>=12?'width':null;if(!axis)continue;
-  const pos=axis==='height'?'y':'x',old=axis==='height'?h:w,at=Number(node.getAttribute(pos)??0),next=Math.min(2.5,Math.max(1.45,old*1.35));if(!Number.isFinite(at))continue;
+  const pos=axis==='height'?'y':'x',old=axis==='height'?h:w,at=Number(node.getAttribute(pos)??0),next=Math.min(2.5,Math.max(1.65,old*1.55));if(!Number.isFinite(at))continue;
   node.setAttribute('fill','#111111');node.setAttribute(axis,String(next));node.setAttribute(pos,String(at-(next-old)/2));
  }
 }
@@ -182,7 +198,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
  const [localAuthor,setLocalAuthor]=useState<string>('');const author=scoreSettings?.author??localAuthor;const setAuthor=(value:string)=>{if(onScoreSettingsChange)onScoreSettingsChange({author:value});else setLocalAuthor(value);};const [localTitle,setLocalTitle]=useState<string>(pattern.name);const title=scoreSettings?.title??(onScoreSettingsChange?pattern.name:localTitle);const setTitle=(value:string)=>{if(onScoreSettingsChange)onScoreSettingsChange({title:value});else setLocalTitle(value);};const [localTempoText,setLocalTempoText]=useState<string>(String(pattern.bpm));const tempoText=onTempoChange?String(pattern.bpm):scoreSettings?.tempoText??(onScoreSettingsChange?String(pattern.bpm):localTempoText);const [tempoDraft,setTempoDraft]=useState(tempoText);useEffect(()=>setTempoDraft(tempoText),[tempoText]);const setTempoText=(value:string)=>{if(onTempoChange){const number=Number(value);const next=Number.isFinite(number)&&value.trim()!==''?Math.max(20,Math.min(400,Math.round(number))):pattern.bpm;setTempoDraft(String(next));if(next!==pattern.bpm)onTempoChange(next);}else if(onScoreSettingsChange)onScoreSettingsChange({tempoText:value});else setLocalTempoText(value);};const [localHeaderGap,setLocalHeaderGap]=useState<number>(12);const headerGap=scoreSettings?.headerGap??localHeaderGap;const setHeaderGap=(value:number)=>{if(onScoreSettingsChange)onScoreSettingsChange({headerGap:value});else setLocalHeaderGap(value);};
  useEffect(()=>{if(!onScoreSettingsChange){setLocalTitle(pattern.name);setLocalTempoText(String(pattern.bpm));}},[pattern.name,pattern.bpm]);
  // Preserve the original density-based wrapping; engraving scale is independent of line breaks.
- const effectiveBars=autoLayout?Math.max(4,Math.min(8,Math.floor(96/Math.max(10,...quantizeScore(pattern,inferGraceNotes).map(bar=>bar.reduce((sum,g)=>sum+g.events.length,0)))))):barsPerLine;
+ const effectiveBars=autoLayout?(studioEngraving?studioLayoutBars(pattern,quantizeScore(pattern,inferGraceNotes),scoreMode==='compact'&&exportOpen,staffScale):Math.max(4,Math.min(8,Math.floor(96/Math.max(10,...quantizeScore(pattern,inferGraceNotes).map(bar=>bar.reduce((sum,g)=>sum+g.events.length,0))))))):barsPerLine;
  function preset(value:string){if(value==='teaching'){setPaper('A4');setOrientation('portrait');setMargin(16);setBarsPerLine(4);setAutoLayout(false);setStaffScale(defaultStaffScale);}else if(value==='transcription'){setPaper('A4');setOrientation('landscape');setMargin(12);setAutoLayout(true);setStaffScale(defaultStaffScale);}else if(value==='live'){setPaper('A4');setOrientation('portrait');setMargin(8);setBarsPerLine(4);setAutoLayout(false);setStaffScale(defaultStaffScale);}}
  const [localMargin,setLocalMargin]=useState<number>(12);const margin=scoreSettings?.margin??localMargin;const setMargin=(value:number)=>{if(onScoreSettingsChange)onScoreSettingsChange({margin:value});else setLocalMargin(value);};
  const [showPreview,setShowPreview]=useState(false);
@@ -227,16 +243,19 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
    const bars=entries.map(e=>e.groups);
    // Use a narrower logical engraving viewport to enlarge all SVG notation proportionally
    // when fitted to the same page, without changing the original row grouping or note data.
-   const width=Math.max(480,Math.round(Math.max(960,effectiveBars*320)*100/staffScale)), rowHeight=SCORE_ROW_HEIGHT;
+   const minimumFor=(index:number)=>{const entry=entries[index],a=measures[entry.first],b=index>0?measures[entries[index-1].first]:undefined;return studioBarMinimum(entry,index%effectiveBars===0,!b||a.numerator!==b.numerator||a.denominator!==b.denominator);};
+   let studioMinimumWidth=0;
+   if(studioEngraving)for(let first=0;first<entries.length;first+=effectiveBars){const row=entries.slice(first,first+effectiveBars);studioMinimumWidth=Math.max(studioMinimumWidth,20+row.reduce((sum,_,i)=>sum+minimumFor(first+i),0));}
+   const width=studioEngraving?Math.max(480,Math.round(Math.max(STUDIO_PAGE_WIDTH,effectiveBars*320)*100/staffScale),studioMinimumWidth):Math.max(480,Math.round(Math.max(960,effectiveBars*320)*100/staffScale)), rowHeight=SCORE_ROW_HEIGHT;
    const positions:{x:number;width:number}[]=[];
    for(let first=0;first<bars.length;first+=effectiveBars){
     const row=entries.slice(first,first+effectiveBars);
-    const available=(width-20)*(row.length>=2?1:row.length/effectiveBars);
+    const available=studioEngraving?Math.min(width-20,Math.max((width-20)*(row.length>=2?1:row.length/effectiveBars),row.reduce((sum,_,i)=>sum+minimumFor(first+i),0))):(width-20)*(row.length>=2?1:row.length/effectiveBars);
     const weights=row.map(e=>{const events=e.groups.flatMap(g=>g.events);return e.rest?1:Math.min(3,1+events.filter(n=>n.pitches.length).length/12+events.reduce((sum,n)=>sum+Math.max(0,n.pitches.length-1),0)/40+e.groups.filter(g=>g.tuplet).length*.12);});
-    const minimum=row.map((e,i)=>Math.min(available/row.length, (e.count>1&&!e.rest?190:120)+(i===0?25:0)));
+    const minimum=row.map((e,i)=>studioEngraving?minimumFor(first+i):Math.min(available/row.length, (e.count>1&&!e.rest?190:120)+(i===0?25:0)));
     const spare=Math.max(0,available-minimum.reduce((a,b)=>a+b,0)),total=weights.reduce((a,b)=>a+b,0);
     let left=10;
-    row.forEach((_,i)=>{const w=autoLayout?minimum[i]+spare*weights[i]/total:available/row.length;positions.push({x:left,width:w});left+=w;});
+    row.forEach((_,i)=>{const w=studioEngraving?minimum[i]+spare*(autoLayout?weights[i]/total:1/row.length):autoLayout?minimum[i]+spare*weights[i]/total:available/row.length;positions.push({x:left,width:w});left+=w;});
    }
    const renderer=new Renderer(el,Renderer.Backends.SVG);
    const scoreHeight=Math.max(1,Math.ceil(bars.length/effectiveBars))*rowHeight;
@@ -247,7 +266,7 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
    const anchors=new Map<string,{x:number;y:number;row:number}>();
    bars.forEach((groups,b)=>{
     const {x,width:barWidth}=positions[b],y=Math.floor(b/effectiveBars)*rowHeight+SCORE_STAVE_TOP;const measure=measures[entries[b].first],span=measure.span,begin=measure.start,end=startOf(entries[b].first+entries[b].count);
-    const reserved=entries[b].count>1&&!entries[b].rest?Math.min(100,barWidth*.32):0;const stave=new Stave(x,y,barWidth-reserved);
+    const reserved=entries[b].count>1&&!entries[b].rest?(studioEngraving?studioRepeatWidth(entries[b].count,entries[b].displayNumber):Math.min(100,barWidth*.32)):0;const stave=new Stave(x,y,barWidth-reserved);
     if(b%effectiveBars===0)stave.addClef('percussion');
     if(b===0||measure.numerator!==measures[entries[b-1].first].numerator||measure.denominator!==measures[entries[b-1].first].denominator)stave.addTimeSignature(measure.numerator+'/'+measure.denominator);
     const localMarks=shownMarks.filter(m=>!m.spanKind&&!m.collapse&&!m.barline&&!m.ending&&m.tick>=begin&&m.tick<begin+span);const endMarks=shownMarks.filter(m=>m.barline&&m.tick>=begin&&m.tick<end&&m.barline!=='repeat-start');const endMark=endMarks[endMarks.length-1];const beginMark=shownMarks.find(m=>m.barline==='repeat-start'&&m.tick===begin);if(beginMark||localMarks.some(m=>m.name==='𝄆'))stave.setBegBarType(Barline.type.REPEAT_BEGIN);if(endMark){const types={single:Barline.type.SINGLE,double:Barline.type.DOUBLE,final:Barline.type.END,'repeat-start':Barline.type.REPEAT_BEGIN,'repeat-end':Barline.type.REPEAT_END,'repeat-both':Barline.type.REPEAT_BOTH};stave.setEndBarType(types[endMark.barline!]);}else if(shownMarks.some(m=>m.name==='𝄇'&&m.tick>=begin&&m.tick<end))stave.setEndBarType(Barline.type.REPEAT_END);
@@ -365,6 +384,13 @@ export default function DrumScore({pattern,onSelect,selectedIndex=-1,exportOptio
      const badge=document.createElementNS(ns,'g');badge.setAttribute('pointer-events','auto');
      const cx=x+barWidth-reserved/2,cy=stave.getYForLine(2);if(!fitPreview){const separator=document.createElementNS(ns,'line');separator.setAttribute('x1',String(x+barWidth-reserved));separator.setAttribute('x2',String(x+barWidth-reserved));separator.setAttribute('y1',String(stave.getYForLine(0)));separator.setAttribute('y2',String(stave.getYForLine(4)));separator.setAttribute('stroke','#D97706');separator.setAttribute('stroke-dasharray','3 3');separator.setAttribute('data-editor-only','1');svg.appendChild(separator);}
      const number=document.createElementNS(ns,'text');number.setAttribute('x',String(cx));number.setAttribute('y',String(cy+14));number.setAttribute('text-anchor','middle');number.setAttribute('font-family','Arial, sans-serif');number.setAttribute('font-weight','700');number.setAttribute('font-size',String(Math.min(48,(reserved-10)/Math.max(1,String(entry.displayNumber??entry.count).length)*1.5)));number.setAttribute('fill','#111');number.setAttribute('data-collapse-number',String(entry.collapseIndex??-1));number.style.cursor='pointer';number.textContent=String(entry.displayNumber??entry.count);badge.appendChild(number);svg.appendChild(badge);
+     if(studioEngraving){
+      // Guard against formatter overflow (grace notes, articulations, dense fills).
+      // Prefer the dedicated repeat slot; move the count below the staff if ink still enters it.
+      const countInk=number.getBBox();const boxes=notes.flatMap(n=>{const glyph=n.getSVGElement();return glyph instanceof SVGGraphicsElement?[glyph.getBBox()]:n.noteHeads.flatMap(h=>{const el=h.getSVGElement();return el instanceof SVGGraphicsElement?[el.getBBox()]:[];});});
+      const overlap=boxes.some(q=>q.width>0&&q.height>0&&q.x+q.width+8>countInk.x&&q.x-8<countInk.x+countInk.width&&q.y+q.height+4>countInk.y&&q.y-4<countInk.y+countInk.height);
+      if(overlap){const right=Math.max(x+barWidth-reserved,...boxes.map(q=>q.x+q.width));const labelX=right+8+countInk.width/2;if(labelX+countInk.width/2<=x+barWidth-8)number.setAttribute('x',String(Math.max(cx,labelX)));else {number.setAttribute('font-size','24');number.setAttribute('y',String(y-SCORE_STAVE_TOP+rowHeight-6));}}
+     }
     }
     for(const m of marks){
      if(m.open) circle(m.note.getStemX(),m.note.getStemExtents().topY-9,2.8);
