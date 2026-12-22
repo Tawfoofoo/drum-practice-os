@@ -15,7 +15,7 @@ export default function StudioPianoRoll({focusTick,focusRequest,cursor,onCursor,
  const zoomFrame=useRef<number|null>(null);const pendingZoom=useRef<{x:number;y:number;anchor:{anchorX:number;anchorY:number;x:number;y:number}}|null>(null);
  const liveScale=useRef(scale);
  const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
- const minimumX=()=>{const sc=scrollRef.current;const viewport=Math.max(120,(sc?.clientWidth??800)-112);const i=barLines.findIndex((b,j)=>j===barLines.length-1||barLines[j+1].tick>start+(sc?.scrollLeft??0)*ppq/(160*liveScale.current.x));const from=barLines[Math.max(0,i)]?.tick??0;const end=barLines[Math.max(0,i)+8]?.tick;const ticks=end!==undefined?Math.max(ppq,end-from):32*ppq;return clamp(viewport*ppq/(160*ticks),.04,1);};
+ const minimumX=()=>{const sc=scrollRef.current;const viewport=Math.max(120,(sc?.clientWidth??800)-112);const i=barLines.findIndex((_b,j)=>j===barLines.length-1||barLines[j+1].tick>start+(sc?.scrollLeft??0)*ppq/(160*liveScale.current.x));const from=barLines[Math.max(0,i)]?.tick??0;const end=barLines[Math.max(0,i)+8]?.tick;const ticks=end!==undefined?Math.max(ppq,end-from):32*ppq;return clamp(viewport*ppq/(160*ticks),.04,1);};
  const minimumY=()=>clamp((440-26-8)/(32*Math.max(1,lanes.length)),.18,1);
  const cancelZoomFrame=()=>{if(zoomFrame.current!==null)cancelAnimationFrame(zoomFrame.current);zoomFrame.current=null;pendingZoom.current=null;};
  useLayoutEffect(()=>cancelZoomFrame,[]);

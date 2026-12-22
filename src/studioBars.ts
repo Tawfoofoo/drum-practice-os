@@ -31,3 +31,37 @@ export function deleteBars<T extends StudioBarsPattern>(p:T,indices:number[]):T{
  const studioMarkers=(p.studioMarkers??[]).filter(m=>!removed(m.tick)&&!(m.endTick!==undefined&&(m.collapse&&ranges.some(b=>b.start<=m.endTick!&&b.start+b.span>m.tick)||m.spanKind==='tie'&&removed(m.endTick)))).map(m=>({...m,tick:shift(m.tick),endTick:m.endTick===undefined?undefined:shift(m.endTick)})).filter(m=>m.endTick===undefined||m.endTick>m.tick);
  return {...p,numerator:initial.numerator,denominator:initial.denominator,meterChanges:changes,notes:p.notes.filter(n=>!removed(n.tick)).map(n=>({...n,tick:shift(n.tick)})),studioMarkers,studioBarCount:Math.max(1,remaining.length)};
 }
+
+// Insert full empty measures at an existing bar boundary. Keep all later
+// note onsets, annotations, and time-signature changes aligned.
+export function insertBars<T extends StudioBarsPattern>(p:T,index:number,side:'before'|'after',count=1):T{
+ const bs=scoreMeasures(p);
+ if(!Number.isInteger(index)||index<0||index>=bs.length||!Number.isInteger(count)||count<1||bs.length+count>10000)return p;
+ const source=bs[index],at=side==='after'?source.start+source.span:source.start;
+ const span=Math.max(1,Math.round(p.ppq*source.numerator*4/source.denominator)),delta=span*count;
+ const shift=(tick:number)=>tick>=at?tick+delta:tick;
+ const original=meters(p);
+ const following=original.filter(m=>m.tick<=at).at(-1)!;
+ const changes=new Map(original.map(m=>[shift(m.tick),{...m,tick:shift(m.tick)}]));
+ changes.set(at,{tick:at,numerator:source.numerator,denominator:source.denominator});
+ // Restore the following meter even when its change was inherited rather
+ // than explicitly recorded at this boundary.
+ if(!changes.has(at+delta))changes.set(at+delta,{...following,tick:at+delta});
+ const meterChanges=[...changes.values()].sort((a,b)=>a.tick-b.tick).filter((m,i,all)=>i===0||m.numerator!==all[i-1].numerator||m.denominator!==all[i-1].denominator);
+ const initial=meterChanges[0];
+ const studioMarkers=(p.studioMarkers??[]).map(m=>{
+  let tick=shift(m.tick),endTick=m.endTick===undefined?undefined:shift(m.endTick);
+  // Insert After extends the selected section, keeping its closing barline
+  // at the end of the newly inserted bars; the next section's start shifts.
+  if(side==='after'&&m.tick>=source.start&&m.tick<at&&(m.barline==='double'||m.barline==='final'||m.barline==='repeat-end'||m.barline==='repeat-both'||m.name==='𝄇'))tick=at+delta-1;
+  if(side==='after'&&m.ending&&m.endTick===at-1)endTick=at+delta-1;
+  // Inserting inside an existing collapsed group reveals the new bars.
+  let collapse=m.collapse;
+  if(collapse&&m.endTick!==undefined&&m.tick<at&&at<=m.endTick){
+   const actual=bs.filter(b=>b.start>=m.tick&&b.start<=m.endTick!).length;
+   collapse={...collapse,expanded:true,number:collapse.number===actual?actual+count:collapse.number};
+  }
+  return {...m,tick,endTick,collapse};
+ }).sort((a,b)=>a.tick-b.tick);
+ return {...p,numerator:initial.numerator,denominator:initial.denominator,meterChanges,notes:p.notes.map(n=>({...n,tick:shift(n.tick)})),studioMarkers,studioBarCount:bs.length+count};
+}
